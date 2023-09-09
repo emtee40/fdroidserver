@@ -104,7 +104,7 @@ def update_awsbucket(repo_section, is_index_only=False, verbose=False, quiet=Fal
     The contents of that subdir of the
     bucket will first be deleted.
 
-    Requires AWS credentials set in config.yml: awsaccesskeyid, awssecretkey
+    Requires AWS credentials set in config.yml if s3cmd is not installed: awsaccesskeyid, awssecretkey
     """
     logging.debug(
         f'''Syncing "{repo_section}" to Amazon S3 bucket "{config['awsbucket']}"'''
@@ -136,6 +136,9 @@ def update_awsbucket(repo_section, is_index_only=False, verbose=False, quiet=Fal
     elif common.set_command_in_config('rclone'):
         update_remote_storage_with_rclone(repo_section, is_index_only, verbose, quiet)
     else:
+        if os.path.exists(USER_S3CFG):
+            raise FDroidException(_('"{path}" exists but s3cmd is not installed!')
+                          .format(path=USER_S3CFG))
         update_awsbucket_libcloud(repo_section, is_index_only)
 
 
@@ -152,10 +155,9 @@ def update_awsbucket_s3cmd(repo_section, is_index_only=False):
     """
     logging.debug(_('Using s3cmd to sync with: {url}').format(url=config['awsbucket']))
 
-    if os.path.exists(USER_S3CFG):
-        logging.info(_('Using "{path}" for configuring s3cmd.').format(path=USER_S3CFG))
-        configfilename = USER_S3CFG
-    else:
+    configfilename = None
+    # user should prefer provide credential in other way
+    if 'awsaccesskeyid' in config or 'awssecretkey' in config:  # it's intended if only one present it will fail
         fd = os.open(AUTO_S3CFG, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
         logging.debug(
             _('Creating "{path}" for configuring s3cmd.').format(path=AUTO_S3CFG)
@@ -169,7 +171,10 @@ def update_awsbucket_s3cmd(repo_section, is_index_only=False):
         configfilename = AUTO_S3CFG
 
     s3bucketurl = 's3://' + config['awsbucket']
-    s3cmd = [config['s3cmd'], '--config=' + configfilename]
+    s3cmd = [config['s3cmd']]
+    if configfilename is not None:
+        s3cmd.append('--config=' + configfilename)
+
     if subprocess.call(s3cmd + ['info', s3bucketurl]) != 0:
         logging.warning(_('Creating new S3 bucket: {url}').format(url=s3bucketurl))
         if subprocess.call(s3cmd + ['mb', s3bucketurl]) != 0:
