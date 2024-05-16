@@ -31,6 +31,9 @@ class VerboseFalseOptions:
     verbose = False
 
 
+APPID_VERCODE = 'com.example:123'
+
+
 class TmpCwd:
     """Context-manager for temporarily changing the current working directory."""
 

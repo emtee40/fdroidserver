@@ -1229,6 +1229,29 @@ def get_src_tarball_name(appid, versionCode):
     return f"{appid}_{versionCode}_src.tar.gz"
 
 
+def get_container_name(appid_vercode):
+    """Return unique name for associating a build with a container or VM."""
+    appid, vercode = split_pkg_arg(appid_vercode)
+    return f'{appid}_{vercode}'
+
+
+def get_pod_name(appid_vercode):
+    """Return unique name for associating a build with a Podman "pod"."""
+    appid, vercode = split_pkg_arg(appid_vercode)
+    return f'{appid}_{vercode}_pod'
+
+
+def get_vagrantfile_path(appid_vercode):
+    """Return the path for the unique VM for a given build."""
+    cachedir = Path(get_default_cachedir()) / 'buildserver'
+    cachedir.mkdir(exist_ok=True)
+    return Path(cachedir, appid_vercode, 'Vagrantfile')
+
+
+def get_virt_container_type(default='vagrant'):
+    return common.get_config().get('virt_container_type', default)
+
+
 def get_source_date_epoch(build_dir):
     """Return timestamp suitable for the SOURCE_DATE_EPOCH variable.
 
@@ -4987,3 +5010,55 @@ FDROIDORG_MIRRORS = [
 FDROIDORG_FINGERPRINT = (
     '43238D512C1E5EB2D6569F4A3AFBF5523418B82E0A3ED1552770ABB9A9C9CCAB'
 )
+
+
+def get_podman_client():
+    """Return an instance of podman-py to work with Podman.
+
+    podman-py uses XDG_RUNTIME_DIR to find the podman socket, but
+    headless servers do not set it.
+    https://github.com/containers/podman-py/blob/d4668d51ec2124240281a66a7736371ef7b001ff/podman/client.py#L73C1-L73C59
+    https://github.com/containers/podman-py/blob/d4668d51ec2124240281a66a7736371ef7b001ff/podman/api/path_utils.py#L12
+
+    """
+    import podman
+
+    # delete proxy env vars
+    # https://github.com/containers/podman-py/issues/390
+    for k in os.environ:
+        if 'proxy' in k.lower():
+            del os.environ[k]
+
+    xdg_runtime_dir = os.getenv('XDG_RUNTIME_DIR')
+    if not xdg_runtime_dir:
+        xdg_runtime_dir = f'/run/user/{os.getuid()}'
+
+    client = podman.PodmanClient(
+        base_url=f"http+unix://{xdg_runtime_dir}/podman/podman.sock"
+    )
+    if not client.ping():
+        logging.error(f'No Podman service found at {client.base_url}!')
+        sys.exit(1)
+    return client
+
+
+PODMAN_BUILDSERVER_IMAGE = 'registry.gitlab.com/fdroid/fdroidserver:buildserver'
+
+
+def get_podman_container(appid_vercode):
+    """Singleton getter, since podman-py is just an interface to the podman daemon singleton."""
+    container_name = get_container_name(appid_vercode)
+    client = get_podman_client()
+    ret = None
+    for c in client.containers.list(all=True):
+        if c.name == container_name:
+            ret = c
+            break
+    client.close()
+    if ret is None:
+        raise BuildException(f'Container for {appid_vercode} not found!')
+    if PODMAN_BUILDSERVER_IMAGE not in ret.image.tags:
+        raise BuildException(
+            f'Container for {appid_vercode} has wrong image: {ret.image}'
+        )
+    return ret

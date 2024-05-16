@@ -64,6 +64,7 @@ COMMANDS_INTERNAL = [
     "build_local_run",
     "build_local_sudo",
     "schedule_build",
+    "up",
 ]
 
 
