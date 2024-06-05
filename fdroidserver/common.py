@@ -5052,3 +5052,50 @@ def get_podman_container(appid_vercode):
             f'Container for {appid_vercode} has wrong image: {ret.image}'
         )
     return ret
+
+
+def inside_exec(appid_vercode, command):
+    """Execute the command inside of the VM for the build."""
+    virt_container_type = common.get_virt_container_type()
+    if virt_container_type == 'vagrant':
+        return vagrant_exec(appid_vercode, command)
+    elif virt_container_type == 'podman':
+        return podman_exec(appid_vercode, command)
+
+
+def podman_exec(appid_vercode, command):
+    """Execute the command inside of a podman container for the build."""
+    import shlex
+
+    container_name = get_container_name(appid_vercode)
+    p = subprocess.run(
+        [
+            'podman',
+            'exec',
+            '--interactive',
+            container_name,
+            'su',
+            '-',
+            'vagrant',
+            '-c',
+            '/bin/bash -e -l -x',
+        ],
+        input=shlex.join(command),
+        text=True,
+        stderr=subprocess.STDOUT,
+    )
+    return p.returncode
+
+
+def podman_exit(appid_vercode):
+    p = subprocess.run(
+        ['podman', 'attach', get_container_name(appid_vercode)],
+        input='exit',
+        stderr=subprocess.STDOUT,
+    )
+    return p.returncode
+
+
+def vagrant_exec(appid_vercode, command):
+    """"""
+    # TODO implement me in _vagrant.py
