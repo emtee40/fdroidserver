@@ -114,9 +114,7 @@ def get_flavours_cmd(build):
     if flavours == ['yes']:
         flavours = []
 
-    flavours_cmd = ''.join(
-        [transform_first_char(flav, str.upper) for flav in flavours]
-    )
+    flavours_cmd = ''.join([transform_first_char(flav, str.upper) for flav in flavours])
 
     return flavours_cmd
 
@@ -144,7 +142,6 @@ def init_build(app, build, config):
         p = fdroidserver.common.FDroidPopen(cmd, cwd=maven_dir)
 
     elif bmethod == 'gradle':
-
         logging.info("Cleaning Gradle project...")
 
         if build.preassemble:
@@ -735,6 +732,7 @@ def run_this_build(config, options, package_name, version_code):
 
     move_build_output(app, build, src, tmp_dir)
 
+
 def main():
     parser = argparse.ArgumentParser(
         description=_(
@@ -744,7 +742,7 @@ def main():
         )
     )
     parser.add_argument(
-            "APP_VERSION", help=_("app id and version code tuple (e.g. org.fdroid.fdroid:1019051)")
+        "APP_VERSION", help=_("app id and version code tuple (e.g. org.fdroid.fdroid:1019051)")
     )
 
     # fdroid args/opts boilerplate

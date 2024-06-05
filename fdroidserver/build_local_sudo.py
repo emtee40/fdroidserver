@@ -72,9 +72,7 @@ def sudo_uninstall(app, build):
 
 def main():
     parser = argparse.ArgumentParser(
-        description=_(
-            """Run sudo commands """
-        ),
+        description=_("""Run sudo commands """),
     )
     parser.add_argument(
         "APP_VERSION",
