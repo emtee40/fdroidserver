@@ -63,6 +63,7 @@ COMMANDS_INTERNAL = [
     "build_local_prepare",
     "build_local_run",
     "build_local_sudo",
+    "destroy",
     "schedule_build",
     "up",
 ]
