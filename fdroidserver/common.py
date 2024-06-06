@@ -1215,6 +1215,12 @@ def get_release_filename(app, build, extension=None):
         return get_release_apk_filename(app.id, build.versionCode)
 
 
+def get_output_extension(build):
+    if build.output:
+        return get_file_extension(replace_build_vars(build.output, build))
+    return 'apk'
+
+
 def get_toolsversion_logname(app, build):
     return "%s_%s_toolsversion.log" % (app.id, build.versionCode)
 
