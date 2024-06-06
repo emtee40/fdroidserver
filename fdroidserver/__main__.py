@@ -68,6 +68,7 @@ COMMANDS_INTERNAL = [
     "pull",
     "push",
     "schedule_build",
+    "schedule_verify",
     "up",
 ]
 
