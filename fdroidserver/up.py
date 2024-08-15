@@ -139,10 +139,21 @@ def run_vagrant(appid_vercode, cpus, memory):
 
 def _error_on_flags(options, virt_container_type):
     """Throw error if using unsupported flags."""
-    if options.cpus is not None:
-        raise BuildException(f'--cpus is invalid for {virt_container_type}')
-    if options.memory is not None:
-        raise BuildException(f'--memory is invalid for {virt_container_type}')
+
+
+def up(app_ver, virt_container_type, cpus=None, memory=None):
+    if virt_container_type == 'vagrant':
+        if cpus is None:
+            raise BuildException(f'--cpus is required for {virt_container_type}')
+        if memory is None:
+            raise BuildException(f'--memory is required for {virt_container_type}')
+        run_vagrant(app_ver, cpus, memory)
+    elif virt_container_type == 'podman':
+        if cpus is not None:
+            raise BuildException(f'--cpus is invalid for {virt_container_type}')
+        if memory is not None:
+            raise BuildException(f'--memory is invalid for {virt_container_type}')
+        run_podman(app_ver)
 
 
 def main():
@@ -156,11 +167,13 @@ def main():
     )
     parser.add_argument(
         "--cpus",
+        default=None,
         type=int,
         help="How many CPUs the Vagrant VM should be allocated.",
     )
     parser.add_argument(
         "--memory",
+        default=None,
         type=int,
         help="How many MB of RAM the Vagrant VM should be allocated.",
     )
@@ -188,11 +201,12 @@ def main():
     else:
         virt_container_type = common.get_virt_container_type()
 
-    if virt_container_type == 'vagrant':
-        run_vagrant(options.__dict__['APPID:VERCODE'], options.cpus, options.memory)
-    elif virt_container_type == 'podman':
-        _error_on_flags(options, virt_container_type)
-        run_podman(options.__dict__['APPID:VERCODE'])
+    up(
+        options.__dict__['APPID:VERCODE'],
+        virt_container_type,
+        options.cpus,
+        options.memory,
+    )
 
 
 if __name__ == "__main__":
