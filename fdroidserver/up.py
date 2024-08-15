@@ -94,16 +94,24 @@ def run_vagrant(appid_vercode, cpus, memory):
     if memory is None or not isinstance(memory, int) or not memory > 0:
         raise BuildException(f'--memory required, "{memory}" not a valid value!')
 
+    # cleanup potentially still existsing vagrant VMs/dirs
     vagrantfile = common.get_vagrantfile_path(appid_vercode)
+    if vagrantfile.is_file():
+        v = vagrant.Vagrant(vagrantfile.parent)
+        v.destroy()
     if vagrantfile.parent.exists():
-        logging.warning(f'{vagrantfile.parent} exists!')
-        try:
-            v = vagrant.Vagrant(vagrantfile)
-            v.destroy(force=True)
-        except Exception as e:
-            logging.warning(e)
         shutil.rmtree(vagrantfile.parent, ignore_errors=True)
-    vagrantfile.parent.mkdir()
+
+    # if vagrantfile.parent.exists():
+    #     logging.warning(f'{vagrantfile.parent} exists!')
+    #     try:
+    #         v = vagrant.Vagrant(vagrantfile)
+    #         v.destroy(force=True)
+    #     except Exception as e:
+    #         logging.warning(e)
+    #     # shutil.rmtree(vagrantfile.parent, ignore_errors=True)
+
+    vagrantfile.parent.mkdir(parents=True)
     vagrantfile.write_text(
         textwrap.dedent(
             f"""# generated file, do not change.
@@ -120,8 +128,13 @@ def run_vagrant(appid_vercode, cpus, memory):
             """
         )
     )
-    v = vagrant.Vagrant(vagrantfile)
-    print(v.status())
+
+    v = vagrant.Vagrant(vagrantfile.parent)
+
+    if not any((b for b in v.box_list() if b.name == 'buildserver')):
+        raise Exception("'buildserver' box not added to vagrant")
+
+    v.up()
 
 
 def _error_on_flags(options, virt_container_type):
@@ -151,10 +164,30 @@ def main():
         type=int,
         help="How many MB of RAM the Vagrant VM should be allocated.",
     )
+    parser.add_argument(
+        "--vagrant",
+        default=False,
+        action="store_true",
+        help="overrides 'virt_container_type' setting to 'vagrant'",
+    )
+    parser.add_argument(
+        "--podman",
+        default=False,
+        action="store_true",
+        help="overrides 'virt_container_type' setting to 'podman'",
+    )
     options = common.parse_args(parser)
     common.set_console_logging(options.verbose)
 
-    virt_container_type = common.get_virt_container_type()
+    if sum([options.podman, options.vagrant]) > 1:
+        raise Exception("multiple container/vm overrides specified")
+    elif options.podman:
+        virt_container_type = 'podman'
+    elif options.vagrant:
+        virt_container_type = 'vagrant'
+    else:
+        virt_container_type = common.get_virt_container_type()
+
     if virt_container_type == 'vagrant':
         run_vagrant(options.__dict__['APPID:VERCODE'], options.cpus, options.memory)
     elif virt_container_type == 'podman':

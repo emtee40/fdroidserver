@@ -1248,7 +1248,8 @@ def get_vagrantfile_path(appid_vercode):
     """Return the path for the unique VM for a given build."""
     cachedir = Path(get_default_cachedir()) / 'buildserver'
     cachedir.mkdir(exist_ok=True)
-    return Path(cachedir, appid_vercode, 'Vagrantfile')
+    # vagrant doesn't support ':' in VM names
+    return Path(cachedir, appid_vercode.replace(":", "_"), 'Vagrantfile')
 
 
 def get_virt_container_type(default='vagrant'):
