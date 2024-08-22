@@ -26,8 +26,10 @@ Since this is an internal command, the strings are not localized.
 """
 
 from argparse import ArgumentParser
+import shutil
 import logging
 
+from . import up
 from . import common
 
 # TODO should this track whether it actually removed something?
@@ -45,8 +47,20 @@ def podman_rm(appid_vercode):
 def vagrant_destroy(appid_vercode):
     import vagrant
 
-    v = vagrant.Vagrant(common.get_vagrantfile_path(appid_vercode))
-    print(v.status())
+    vagrantfile = common.get_vagrantfile_path(appid_vercode)
+
+    if vagrantfile.is_file():
+        v = vagrant.Vagrant(vagrantfile.parent)
+        v.destroy()
+    if vagrantfile.parent.exists():
+        shutil.rmtree(vagrantfile.parent, ignore_errors=True)
+
+
+def destroy(appid_vercode, virt_container_type):
+    if virt_container_type == 'vagrant':
+        vagrant_destroy(appid_vercode)
+    elif virt_container_type == 'podman':
+        podman_rm(appid_vercode)
 
 
 def main():
@@ -54,19 +68,18 @@ def main():
         description="Push files into the buildserver container/box."
     )
     common.setup_global_opts(parser)
+    up.setup_virt_container_type_opts(parser)
     parser.add_argument(
         "APPID:VERCODE",
         help="Application ID with Version Code in the form APPID:VERCODE",
     )
     options = common.parse_args(parser)
     common.set_console_logging(options.verbose)
-    common.get_config()
 
-    virt_container_type = common.get_virt_container_type()
-    if virt_container_type == 'vagrant':
-        vagrant_destroy(options.__dict__['APPID:VERCODE'])
-    elif virt_container_type == 'podman':
-        podman_rm(options.__dict__['APPID:VERCODE'])
+    destroy(
+        options.__dict__['APPID:VERCODE'],
+        up.get_virt_container_type_opt(options),
+    )
 
 
 if __name__ == "__main__":

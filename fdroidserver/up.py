@@ -90,27 +90,16 @@ def run_vagrant(appid_vercode, cpus, memory):
     import vagrant
 
     if cpus is None or not isinstance(cpus, int) or not cpus > 0:
-        raise BuildException(f'--cpus required, "{cpus}" not a valid value!')
+        raise BuildException(f"vagrant cpu setting required, '{cpus}' not a valid value!")
     if memory is None or not isinstance(memory, int) or not memory > 0:
-        raise BuildException(f'--memory required, "{memory}" not a valid value!')
+        raise BuildException(f"vagrant memory setting required, '{memory}' not a valid value!")
+
+    vagrantfile = common.get_vagrantfile_path(appid_vercode)
 
     # cleanup potentially still existsing vagrant VMs/dirs
-    vagrantfile = common.get_vagrantfile_path(appid_vercode)
-    if vagrantfile.is_file():
-        v = vagrant.Vagrant(vagrantfile.parent)
-        v.destroy()
-    if vagrantfile.parent.exists():
-        shutil.rmtree(vagrantfile.parent, ignore_errors=True)
+    vagrant_destroy(appid_vercode)
 
-    # if vagrantfile.parent.exists():
-    #     logging.warning(f'{vagrantfile.parent} exists!')
-    #     try:
-    #         v = vagrant.Vagrant(vagrantfile)
-    #         v.destroy(force=True)
-    #     except Exception as e:
-    #         logging.warning(e)
-    #     # shutil.rmtree(vagrantfile.parent, ignore_errors=True)
-
+    # start new dedicated buildserver vagrant vm from scratch
     vagrantfile.parent.mkdir(parents=True)
     vagrantfile.write_text(
         textwrap.dedent(
@@ -137,23 +126,74 @@ def run_vagrant(appid_vercode, cpus, memory):
     v.up()
 
 
+def vagrant_destroy(appid_vercode):
+    import vagrant
+
+    vagrantfile = common.get_vagrantfile_path(appid_vercode)
+
+    if vagrantfile.is_file():
+        v = vagrant.Vagrant(vagrantfile.parent)
+        v.destroy()
+    if vagrantfile.parent.exists():
+        shutil.rmtree(vagrantfile.parent, ignore_errors=True)
+
+
 def _error_on_flags(options, virt_container_type):
     """Throw error if using unsupported flags."""
 
 
-def up(app_ver, virt_container_type, cpus=None, memory=None):
+def up(appid_vercode, virt_container_type, cpus=None, memory=None):
     if virt_container_type == 'vagrant':
         if cpus is None:
             raise BuildException(f'--cpus is required for {virt_container_type}')
         if memory is None:
             raise BuildException(f'--memory is required for {virt_container_type}')
-        run_vagrant(app_ver, cpus, memory)
+        run_vagrant(appid_vercode, cpus, memory)
     elif virt_container_type == 'podman':
+        # TODO: we might rather ignore these two values, or print a warning
+        # instead of crashing in this particular case
         if cpus is not None:
             raise BuildException(f'--cpus is invalid for {virt_container_type}')
         if memory is not None:
             raise BuildException(f'--memory is invalid for {virt_container_type}')
-        run_podman(app_ver)
+        run_podman(appid_vercode)
+
+
+def setup_virt_container_type_opts(parser):
+    parser.add_argument(
+        "--vagrant",
+        default=False,
+        action="store_true",
+        help="overrides 'virt_container_type' setting to 'vagrant'",
+    )
+    parser.add_argument(
+        "--podman",
+        default=False,
+        action="store_true",
+        help="overrides 'virt_container_type' setting to 'podman'",
+    )
+
+
+def get_virt_container_type_opt(options):
+    """read options/config and deduce seleceted container type"""
+    if sum([options.podman, options.vagrant]) > 1:
+        raise Exception("multiple container/vm overrides specified")
+    elif options.podman:
+        vmtype = 'podman'
+    elif options.vagrant:
+        vmtype = 'vagrant'
+    else:
+        vmtype = common.get_virt_container_type()
+
+    if vmtype not in ("podman", "vagrant"):
+        raise Exception(
+            "unsupported contianer/vm type '{}', currently supported: podman, vagrant"
+        )
+
+    if shutil.which(vmtype) is None:
+        raise Exception("'{}' not found, make sure it's installed".format(vmtype))
+
+    return vmtype
 
 
 def main():
@@ -161,6 +201,7 @@ def main():
         description="Create dedicated VM/container to run single build."
     )
     common.setup_global_opts(parser)
+    setup_virt_container_type_opts(parser)
     parser.add_argument(
         "APPID:VERCODE",
         help="Application ID with Version Code in the form APPID:VERCODE",
@@ -177,33 +218,12 @@ def main():
         type=int,
         help="How many MB of RAM the Vagrant VM should be allocated.",
     )
-    parser.add_argument(
-        "--vagrant",
-        default=False,
-        action="store_true",
-        help="overrides 'virt_container_type' setting to 'vagrant'",
-    )
-    parser.add_argument(
-        "--podman",
-        default=False,
-        action="store_true",
-        help="overrides 'virt_container_type' setting to 'podman'",
-    )
     options = common.parse_args(parser)
     common.set_console_logging(options.verbose)
 
-    if sum([options.podman, options.vagrant]) > 1:
-        raise Exception("multiple container/vm overrides specified")
-    elif options.podman:
-        virt_container_type = 'podman'
-    elif options.vagrant:
-        virt_container_type = 'vagrant'
-    else:
-        virt_container_type = common.get_virt_container_type()
-
     up(
         options.__dict__['APPID:VERCODE'],
-        virt_container_type,
+        get_virt_container_type_opt(options),
         options.cpus,
         options.memory,
     )
