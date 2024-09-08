@@ -5097,8 +5097,3 @@ def podman_exit(appid_vercode):
         stderr=subprocess.STDOUT,
     )
     return p.returncode
-
-
-def vagrant_exec(appid_vercode, command):
-    """"""
-    # TODO implement me in _vagrant.py

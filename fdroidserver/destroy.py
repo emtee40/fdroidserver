@@ -29,8 +29,7 @@ from argparse import ArgumentParser
 import shutil
 import logging
 
-from . import up
-from . import common
+from . import common, common_vm
 
 # TODO should this track whether it actually removed something?
 # What do `podman rm` and `vagrant destroy` do?
@@ -44,21 +43,9 @@ def podman_rm(appid_vercode):
             p.remove(force=True)
 
 
-def vagrant_destroy(appid_vercode):
-    import vagrant
-
-    vagrantfile = common.get_vagrantfile_path(appid_vercode)
-
-    if vagrantfile.is_file():
-        v = vagrant.Vagrant(vagrantfile.parent)
-        v.destroy()
-    if vagrantfile.parent.exists():
-        shutil.rmtree(vagrantfile.parent, ignore_errors=True)
-
-
 def destroy(appid_vercode, virt_container_type):
     if virt_container_type == 'vagrant':
-        vagrant_destroy(appid_vercode)
+        common_vm.vagrant_destroy(appid_vercode)
     elif virt_container_type == 'podman':
         podman_rm(appid_vercode)
 
@@ -68,7 +55,7 @@ def main():
         description="Push files into the buildserver container/box."
     )
     common.setup_global_opts(parser)
-    up.setup_virt_container_type_opts(parser)
+    common_vm.setup_virt_container_type_opts(parser)
     parser.add_argument(
         "APPID:VERCODE",
         help="Application ID with Version Code in the form APPID:VERCODE",
@@ -78,7 +65,7 @@ def main():
 
     destroy(
         options.__dict__['APPID:VERCODE'],
-        up.get_virt_container_type_opt(options),
+        common_vm.get_virt_container_type_opt(options),
     )
 
 
