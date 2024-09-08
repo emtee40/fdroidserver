@@ -70,6 +70,8 @@ COMMANDS_INTERNAL = [
     "schedule_build",
     "schedule_verify",
     "up",
+    "vmshell",
+    "vmstatus",
 ]
 
 
