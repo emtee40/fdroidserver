@@ -23,8 +23,10 @@ Since this is an internal command, the strings are not localized.
 """
 
 import os
+import shutil
 import tarfile
 import tempfile
+import subprocess
 from argparse import ArgumentParser
 from pathlib import Path
 
@@ -32,7 +34,7 @@ from . import common, metadata
 from .exception import BuildException
 
 
-def podman_push(paths, appid_vercode, recursive, root):
+def podman_push(paths, appid, vercode, recursive, root):
     """Push relative paths into the podman container using the tar method.
 
     This builds up a tar file from the supplied paths to send into
@@ -73,7 +75,7 @@ def podman_push(paths, appid_vercode, recursive, root):
     if isinstance(paths, str):
         paths = [paths]
 
-    container = common.get_podman_container(appid_vercode)
+    container = common.get_podman_container(appid, vercode)
     with tempfile.TemporaryFile() as tf:
         with tarfile.TarFile(fileobj=tf, mode='w') as tar:
             for f in paths:
@@ -86,24 +88,76 @@ def podman_push(paths, appid_vercode, recursive, root):
         container.put_archive(common.BUILD_HOME, tf.read())
 
 
-def vagrant_push(path, appid_vercode, recursive, root):
-    """"""
+def vagrant_push(paths, appid, vercode, recursive, root):
+    """Push files into a build specific vagrant VM."""
     # TODO implement with `vagrant ssh` and rsync?
+
+    # check whether vagrant scp is installed
+    vgrntbin = shutil.which("vagrant")
+    if vgrntbin is None:
+        raise Exception("'vagrant' not found, make sure it's installed")
+
+    try:
+        subprocess.check_call(
+            (
+                vgrntbin,
+                "scp",
+                '--help',
+            ),
+            stdout=subprocess.DEVNULL,
+        )
+    except subprocess.CalledProcessError as e:
+        raise Exception(
+            "'vagrant scp' not found, make sure vagrant scp plugin is installed"
+        ) from e
+
+    vagrantfile = common.get_vagrantfile_path(appid, vercode)
+
+    for path in paths:
+        # with vagrant scp every push is recursive and they don't seem to
+        # provide an option to change that, so I've added a custom check here
+        if Path(path).is_dir and not recursive:
+            raise Exception(
+                f"tired to push '{path}', which is a directiroy, but recursive flag isn't specified"
+            )
+
+        print(f"{path}", "->", f":{common.BUILD_HOME}/{path}")
+        subprocess.check_call(
+            (
+                vgrntbin,
+                "scp",
+                Path(f"{path}".lstrip(":")).absolute(),
+                f':{common.BUILD_HOME}/{path}',
+            ),
+            cwd=vagrantfile.parent,
+            stdout=subprocess.DEVNULL,
+        )
+        vm_user = "root" if root else "vagrant"
+        subprocess.check_call(
+            (
+                vgrntbin,
+                "ssh",
+                "-c",
+                f'chown --recursive {vm_user}:{vm_user} {common.BUILD_HOME}/{path}',
+            ),
+            cwd=vagrantfile.parent,
+            stdout=subprocess.DEVNULL,
+        )
 
 
 # TODO split out shared code into _podman.py, _vagrant.py, etc
 
 
-def push_wrapper(paths, appid_vercode, recursive=True, root=False):
-    virt_container_type = common.get_virt_container_type()
+def push_wrapper(
+    paths, appid, vercode, virt_container_type, recursive=True, root=False
+):
     if virt_container_type == 'vagrant':
-        vagrant_push(paths, appid_vercode, recursive, root)
+        vagrant_push(paths, appid, vercode, recursive, root)
     elif virt_container_type == 'podman':
-        podman_push(paths, appid_vercode, recursive, root)
+        podman_push(paths, appid, vercode, recursive, root)
 
 
-def make_file_list(appid_vercode):
-    appid, vercode = common.split_pkg_arg(appid_vercode)
+def make_file_list(appid, vercode):
     files = [f'build/{appid}', f'metadata/{appid}.yml']
     app_dir = f'metadata/{appid}'
     if Path(app_dir).exists():
@@ -119,11 +173,50 @@ def make_file_list(appid_vercode):
     return files
 
 
+def push(appid, vercode, virt_container_type):
+    if virt_container_type == "vagrant":
+        subprocess.check_call(
+            (
+                shutil.which("vagrant"),
+                "ssh",
+                "-c",
+                f"mkdir -p {common.BUILD_HOME}/build/extlib {common.BUILD_HOME}/build/srclib",
+            ),
+            cwd=common.get_vagrantfile_path(appid, vercode).parent,
+            stdout=subprocess.DEVNULL,
+        )
+    else:
+        push_wrapper(
+            ['build', 'build/extlib', 'build/srclib'],
+            appid,
+            vercode,
+            virt_container_type,
+            recursive=False,
+        )
+    push_wrapper(
+        make_file_list(appid, vercode),
+        appid,
+        vercode,
+        virt_container_type,
+    )
+
+    # fdroidserver is pushed in every build
+    os.chdir(Path(__file__).parent.parent)
+    push_wrapper(
+        ['fdroidserver', 'fdroid', 'gradlew-fdroid'],
+        appid,
+        vercode,
+        virt_container_type,
+        root=True,
+    )
+
+
 def main():
     parser = ArgumentParser(
         description="Push full build setup into the buildserver container/box."
     )
     common.setup_global_opts(parser)
+    common.setup_virt_container_type_opts(parser)
     parser.add_argument(
         "APPID:VERCODE",
         help="Application ID with Version Code in the form APPID:VERCODE",
@@ -131,16 +224,13 @@ def main():
     options = common.parse_args(parser)
     common.set_console_logging(options.verbose)
 
-    appid_vercode = options.__dict__['APPID:VERCODE']
+    appid, vercode = common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
 
-    push_wrapper(
-        ['build', 'build/extlib', 'build/srclib'], appid_vercode, recursive=False
+    push(
+        appid,
+        vercode,
+        common.get_virt_container_type_opt(options),
     )
-    push_wrapper(make_file_list(appid_vercode), appid_vercode)
-
-    # fdroidserver is pushed in every build
-    os.chdir(Path(__file__).parent.parent)
-    push_wrapper(['fdroidserver', 'fdroid', 'gradlew-fdroid'], appid_vercode, root=True)
 
 
 if __name__ == "__main__":

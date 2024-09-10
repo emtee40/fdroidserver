@@ -2,6 +2,7 @@
 #
 # destroy.py - part of the FDroid server tools
 # Copyright (C) 2024, Hans-Christoph Steiner <hans@eds.org>
+# Copyright (C) 2024, Michael Pöhn <michael@poehn.at>
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU Affero General Public License as published by
@@ -25,29 +26,30 @@ Since this is an internal command, the strings are not localized.
 
 """
 
-from argparse import ArgumentParser
-import shutil
+import sys
 import logging
+import traceback
+from argparse import ArgumentParser
 
-from . import common, common_vm
+from . import common
 
 # TODO should this track whether it actually removed something?
 # What do `podman rm` and `vagrant destroy` do?
 
 
-def podman_rm(appid_vercode):
-    pod_name = common.get_pod_name(appid_vercode)
+def podman_rm(appid, vercode):
+    pod_name = common.get_pod_name(appid, vercode)
     for p in common.get_podman_client().pods.list():
         if p.name == pod_name:
             logging.debug(f'Removing {pod_name}.')
             p.remove(force=True)
 
 
-def destroy(appid_vercode, virt_container_type):
+def destroy(appid, vercode, virt_container_type):
     if virt_container_type == 'vagrant':
-        common_vm.vagrant_destroy(appid_vercode)
+        common.vagrant_destroy(appid, vercode)
     elif virt_container_type == 'podman':
-        podman_rm(appid_vercode)
+        podman_rm(appid, vercode)
 
 
 def main():
@@ -55,7 +57,7 @@ def main():
         description="Push files into the buildserver container/box."
     )
     common.setup_global_opts(parser)
-    common_vm.setup_virt_container_type_opts(parser)
+    common.setup_virt_container_type_opts(parser)
     parser.add_argument(
         "APPID:VERCODE",
         help="Application ID with Version Code in the form APPID:VERCODE",
@@ -63,10 +65,19 @@ def main():
     options = common.parse_args(parser)
     common.set_console_logging(options.verbose)
 
-    destroy(
-        options.__dict__['APPID:VERCODE'],
-        common_vm.get_virt_container_type_opt(options),
-    )
+    try:
+        appid, vercode = common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
+        destroy(
+            appid,
+            vercode,
+            common.get_virt_container_type_opt(options),
+        )
+    except Exception as e:
+        if options.verbose:
+            traceback.print_exc()
+        else:
+            print(e)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

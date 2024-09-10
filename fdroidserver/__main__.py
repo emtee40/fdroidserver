@@ -59,10 +59,8 @@ COMMANDS = OrderedDict([
 # commands that are not advertised as public api, intended for the use-case
 # of breaking down builds in buildbot into smaller steps
 COMMANDS_INTERNAL = [
-    "build_inside_sudo",
     "build_local_prepare",
     "build_local_run",
-    "build_local_sudo",
     "destroy",
     "exec",
     "pull",
@@ -70,6 +68,7 @@ COMMANDS_INTERNAL = [
     "schedule_build",
     "schedule_verify",
     "up",
+    "build_inside_sudo",
     "vmshell",
     "vmstatus",
 ]

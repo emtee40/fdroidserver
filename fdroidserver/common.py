@@ -64,6 +64,7 @@ import sys
 import re
 import ast
 import gzip
+import shlex
 import shutil
 import stat
 import subprocess
@@ -5019,7 +5020,14 @@ FDROIDORG_FINGERPRINT = (
 
 
 def get_podman_client():
-    """Return an instance of podman-py to work with Podman."""
+    """Return an instance of podman-py to work with Podman.
+
+    podman-py uses XDG_RUNTIME_DIR to find the podman socket, but
+    headless servers do not set it.
+    https://github.com/containers/podman-py/blob/d4668d51ec2124240281a66a7736371ef7b001ff/podman/client.py#L73C1-L73C59
+    https://github.com/containers/podman-py/blob/d4668d51ec2124240281a66a7736371ef7b001ff/podman/api/path_utils.py#L12
+
+    """
     import podman
 
     # delete proxy env vars
@@ -5028,7 +5036,13 @@ def get_podman_client():
         if 'proxy' in k.lower():
             del os.environ[k]
 
-    client = podman.PodmanClient()
+    xdg_runtime_dir = os.getenv('XDG_RUNTIME_DIR')
+    if not xdg_runtime_dir:    
+        xdg_runtime_dir = f'/run/user/{os.getuid()}'
+        
+    client = podman.PodmanClient(
+        base_url=f"http+unix://{xdg_runtime_dir}/podman/podman.sock"
+    )
     if not client.ping():
         logging.error(f'No Podman service found at {client.base_url}!')
         sys.exit(1)
@@ -5038,39 +5052,42 @@ def get_podman_client():
 PODMAN_BUILDSERVER_IMAGE = 'registry.gitlab.com/fdroid/fdroidserver:buildserver'
 
 
-def get_podman_container(appid_vercode):
+def get_podman_container(appid, vercode):
     """Singleton getter, since podman-py is just an interface to the podman daemon singleton."""
-    container_name = get_container_name(appid_vercode)
+    container_name = get_container_name(appid, vercode)
     client = get_podman_client()
     ret = None
     for c in client.containers.list(all=True):
         if c.name == container_name:
-            ret = c
+            ret = c   
             break
     client.close()
     if ret is None:
-        raise BuildException(f'Container for {appid_vercode} not found!')
+        raise BuildException(f'Container for {appid}:{vercode} not found!')
     if PODMAN_BUILDSERVER_IMAGE not in ret.image.tags:
-        raise BuildException(
-            f'Container for {appid_vercode} has wrong image: {ret.image}'
+        raise BuildException(  
+            f'Container for {appid}:{vercode} has wrong image: {ret.image}'
         )
     return ret
 
 
-def inside_exec(appid_vercode, command):
+def inside_exec(appid, vercode, command, virt_container_type="vagrant", verbose=False):
     """Execute the command inside of the VM for the build."""
-    virt_container_type = common.get_virt_container_type()
     if virt_container_type == 'vagrant':
-        return vagrant_exec(appid_vercode, command)
+        vagrant_exec(appid, vercode, command, verbose=verbose)
     elif virt_container_type == 'podman':
-        return podman_exec(appid_vercode, command)
+        podman_exec(appid, vercode, command, verbose=verbose)
+    else:
+        raise Exception(
+            f"'{virt_container_type}' not supported, currently supported: vagrant, podman"
+        )
 
 
-def podman_exec(appid_vercode, command):
-    """Execute the command inside of a podman container for the build."""
-    import shlex
+def podman_exec(appid, vercode, command, verbose=False):
+    """Execute command inside podmain container of a specific build."""
+    o = subprocess.STDOUT if verbose else subprocess.DEVNULL
 
-    container_name = get_container_name(appid_vercode)
+    container_name = get_container_name(appid, vercode)
     p = subprocess.run(
         [
             'podman',
@@ -5085,11 +5102,13 @@ def podman_exec(appid_vercode, command):
         ],
         input=shlex.join(command),
         text=True,
-        stderr=subprocess.STDOUT,
+        stdout=o,
+        stderr=o,
     )
     return p.returncode
 
 
+# TODO: not referenced anywhere, remove?
 def podman_exit(appid_vercode):
     p = subprocess.run(
         ['podman', 'attach', get_container_name(appid_vercode)],
@@ -5097,3 +5116,94 @@ def podman_exit(appid_vercode):
         stderr=subprocess.STDOUT,
     )
     return p.returncode
+
+
+def get_container_name(appid, vercode):
+    """Return unique name for associating a build with a container or VM."""
+    return f'{appid}_{vercode}'
+
+
+def get_pod_name(appid, vercode):
+    """Return unique name for associating a build with a Podman "pod"."""
+    return f'{appid}_{vercode}_pod'
+
+
+def setup_virt_container_type_opts(parser):
+    parser.add_argument(
+        "--vagrant",
+        default=False,
+        action="store_true",
+        help="overrides 'virt_container_type' setting to 'vagrant'",
+    )
+    parser.add_argument(
+        "--podman",
+        default=False,
+        action="store_true",
+        help="overrides 'virt_container_type' setting to 'podman'",
+    )
+
+
+def get_virt_container_type_opt(options):
+    """Read options/config and deduce seleceted container type."""
+    if sum([options.podman, options.vagrant]) > 1:
+        raise Exception("multiple container/vm overrides specified")
+    elif options.podman:
+        virt_container_type = 'podman'
+    elif options.vagrant:
+        virt_container_type = 'vagrant'
+    else:
+        virt_container_type = get_virt_container_type()
+
+    if virt_container_type not in ("podman", "vagrant"):
+        raise Exception(
+            f"'{virt_container_type}' not supported, currently supported: podman, vagrant"
+        )
+
+    if shutil.which(virt_container_type) is None:
+        raise Exception(f"'{virt_container_type}' not found, make sure it's installed")
+
+    return virt_container_type
+
+
+def get_virt_container_type(default='vagrant'):
+    return common.get_config().get('virt_container_type', default)
+
+
+def get_vagrantfile_path(appid, vercode):
+    """Return the path for the unique VM for a given build."""
+    # TODO: usually cache folders should be safe to remove at any time, this is
+    # not ture for vagrant folders. So we might want to move this to a folder
+    # that's not going to be deleted at random points in time.
+    cachedir = Path(common.get_default_cachedir()) / 'buildserver'
+    cachedir.mkdir(exist_ok=True, parents=True)
+    # vagrant doesn't support ':' in VM names, so using '_' instead
+    return Path(cachedir, f"{appid}_{vercode}", 'Vagrantfile')
+
+
+def vagrant_exec(appid, vercode, command, verbose=False):
+    vagrantfile = get_vagrantfile_path(appid, vercode)
+    # o = subprocess.STDOUT if verbose else subprocess.DEVNULL
+    print(shlex.join(command))
+    subprocess.check_call(
+        (
+            shutil.which('vagrant'),
+            'ssh',
+            '-c',
+            shlex.join(command),
+        ),
+        cwd=vagrantfile.parent,
+        # stdout=o,
+        # stderr=o,
+    )
+
+
+def vagrant_destroy(appid, vercode):
+    import vagrant
+
+    vagrantfile = get_vagrantfile_path(appid, vercode)
+
+    if vagrantfile.is_file():
+        v = vagrant.Vagrant(vagrantfile.parent)
+        v.destroy()
+    if vagrantfile.parent.exists():
+        shutil.rmtree(vagrantfile.parent, ignore_errors=True)

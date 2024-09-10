@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 #
-# build_inside_sudo.py - part of the FDroid server tools
+# vmrunsudo.py - part of the FDroid server tools
 # Copyright (C) 2024, Michael Pöhn <michael@poehn.at>
 #
 # This program is free software: you can redistribute it and/or modify
@@ -16,7 +16,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-"""Before doing anything, run the sudo commands to setup the VM.
+"""Subcommand for running build specific sudo commands to setup a build VM.
 
 This assumes that the source code has not yet been pushed into the VM,
 since the sudo: script should not be able to touch the source code.
@@ -30,17 +30,18 @@ https://f-droid.org/docs/Build_Metadata_Reference/#build_sudo
 
 import argparse
 import logging
-import sys
 
 from fdroidserver import common, metadata
 
 
-def sudo_run(appid_vercode, build):
+def sudo_run(appid, vercode, build, virt_container_type="vagrant", verbose=False):
     if build.sudo:
-        logging.info(f'Running sudo commands for {appid_vercode}')
-        sys.exit(
+        if verbose:
+            logging.info(f'Running sudo commands for {appid}:{vercode}')
+        try:
             common.inside_exec(
-                appid_vercode,
+                appid,
+                vercode,
                 [
                     'sudo',
                     'DEBIAN_FRONTEND=noninteractive',
@@ -53,23 +54,51 @@ def sudo_run(appid_vercode, build):
                     '-c',
                     '; '.join(build.sudo),
                 ],
+                virt_container_type=virt_container_type,
+                verbose=verbose,
             )
+        except Exception as e:
+            raise Exception(
+                f"error running sudo commands in '{appid}:{vercode} VM'"
+            ) from e
+
+
+def sudo_lock_root(appid, vercode, virt_container_type="vagrant", verbose=False):
+    try:
+        common.inside_exec(
+            appid,
+            vercode,
+            ['sudo', 'passwd', '--lock', 'root'],
+            virt_container_type=virt_container_type,
+            verbose=verbose,
         )
+    except Exception as e:
+        raise Exception(f"Error locking root account in {appid}:{vercode} VM") from e
 
 
-def sudo_lock_root(appid_vercode):
-    r = common.inside_exec(appid_vercode, ['sudo', 'passwd', '--lock', 'root'])
-    if r != 0:
-        sys.exit(f"Error locking root account for {appid_vercode}")
+def sudo_uninstall(appid, vercode, virt_container_type="vagrant", verbose=False):
+    try:
+        common.inside_exec(
+            appid,
+            vercode,
+            ['echo', 'sudo', 'SUDO_FORCE_REMOVE=yes', 'dpkg', '--purge', 'sudo'],
+            virt_container_type=virt_container_type,
+            verbose=verbose,
+        )
+    except Exception as e:
+        raise Exception(f"Error removing sudo in {appid}:{vercode} VM") from e
 
 
-def sudo_uninstall(appid_vercode):
-    r = common.inside_exec(
-        appid_vercode,
-        ['echo', 'sudo', 'SUDO_FORCE_REMOVE=yes', 'dpkg', '--purge', 'sudo'],
+def vmrunsudo(appid, vercode, app, build, virt_container_type="vagrant", verbose=False):
+    sudo_run(
+        appid, vercode, build, virt_container_type=virt_container_type, verbose=verbose
     )
-    if r != 0:
-        sys.exit(f"Error removing sudo for {appid_vercode}")
+    sudo_lock_root(
+        appid, vercode, virt_container_type=virt_container_type, verbose=verbose
+    )
+    sudo_uninstall(
+        appid, vercode, virt_container_type=virt_container_type, verbose=verbose
+    )
 
 
 def main():
@@ -83,17 +112,23 @@ def main():
 
     # fdroid args/opts boilerplate
     common.setup_global_opts(parser)
+    common.setup_virt_container_type_opts(parser)
     options = common.parse_args(parser)
     common.get_config()
 
-    appid_vercode = options.__dict__['APPID:VERCODE']
-    appid, version_code = common.split_pkg_arg(appid_vercode)
-    app, build = metadata.read_build_metadata(appid, version_code)
+    appid, vercode = common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
+    app, build = metadata.read_build_metadata(appid, vercode)
+    virt_container_type = common.get_virt_container_type_opt(options)
 
     # run sudo stuff
-    sudo_run(appid_vercode, build)
-    sudo_lock_root(appid_vercode)
-    sudo_uninstall(appid_vercode)
+    vmrunsudo(
+        appid,
+        vercode,
+        app,
+        build,
+        virt_container_type,
+        verbose=options.verbose,
+    )
 
 
 if __name__ == "__main__":

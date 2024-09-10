@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock, skipUnless
 
 from fdroidserver import common, exception, up
-from .testcommon import mkdtemp, APPID_VERCODE
+from .testcommon import mkdtemp, APPID, VERCODE, APPID_VERCODE
 
 
 class UpTest(unittest.TestCase):
@@ -52,19 +52,18 @@ class Up_main(UpTest):
 class Up_run_podman(UpTest):
     def setUp(self):
         try:
-            common.get_podman_container(APPID_VERCODE)
+            common.get_podman_container(APPID, VERCODE)
         except exception.BuildException as e:
             self.skipTest(f'Requires Podman container {APPID_VERCODE} to run: {e}')
         super().setUp()
 
     def test_no_existing(self, get_default_cachedir):
-        appid_vercode = APPID_VERCODE
-        up.run_podman(appid_vercode)
+        up.run_podman(APID, VERCODE)
 
     def test_existing(self, get_default_cachedir):
-        up.run_podman(APPID_VERCODE)
+        up.run_podman(APPID, VERCODE)
         with self.assertRaises(SystemExit):
-            up.run_podman(APPID_VERCODE)
+            up.run_podman(APPID, VERCODE)
 
 
 class Up_run_vagrant(UpTest):
@@ -80,14 +79,13 @@ class Up_run_vagrant(UpTest):
     @mock.patch('fdroidserver.common.get_default_cachedir')
     def test_no_existing(self, get_default_cachedir):
         get_default_cachedir.return_value = self.testdir
-        appid_vercode = APPID_VERCODE
-        up.run_vagrant(appid_vercode, 1, 1)
-        self.assertTrue((Path(self.testdir) / 'buildserver' / appid_vercode).exists())
+        up.run_vagrant(APPID, VERCODE, 1, 1)
+        self.assertTrue((Path(self.testdir) / 'buildserver' / APPID_VERCODE).exists())
 
     @mock.patch('vagrant.Vagrant', mock.Mock())
     @mock.patch('fdroidserver.common.get_default_cachedir')
     def test_existing(self, get_default_cachedir):
         get_default_cachedir.return_value = self.testdir
-        up.run_vagrant(APPID_VERCODE, 1, 1)
+        up.run_vagrant(APPID, VERCODE, 1, 1)
         with self.assertRaises(SystemExit):
-            up.run_vagrant(APPID_VERCODE, 1, 1)
+            up.run_vagrant(APPID, VERCODE, 1, 1)

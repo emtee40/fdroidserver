@@ -2,6 +2,7 @@
 #
 # up.py - part of the FDroid server tools
 # Copyright (C) 2024, Hans-Christoph Steiner <hans@eds.org>
+# Copyright (C) 2024, Michael Pöhn <michael@poehn.at>
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU Affero General Public License as published by
@@ -28,16 +29,17 @@ Since this is an internal command, the strings are not localized.
 
 """
 
+import sys
 import logging
-import shutil
 import textwrap
+import traceback
 from argparse import ArgumentParser
 
-from . import common, common_vm
+from . import common
 from .exception import BuildException
 
 
-def run_podman(appid_vercode):
+def run_podman(appid, vercode):
     """Create a Podman container env isolated for a single app build.
 
     This creates a Podman "pod", which is like an isolated box to
@@ -51,8 +53,8 @@ def run_podman(appid_vercode):
     the container running.
 
     """
-    container_name = common.get_container_name(appid_vercode)
-    pod_name = common.get_pod_name(appid_vercode)
+    container_name = common.get_container_name(appid, vercode)
+    pod_name = common.get_pod_name(appid, vercode)
     client = common.get_podman_client()
 
     logging.debug(f'Pulling {common.PODMAN_BUILDSERVER_IMAGE}...')
@@ -86,7 +88,7 @@ def run_podman(appid_vercode):
         )
 
 
-def run_vagrant(appid_vercode, cpus, memory):
+def run_vagrant(appid, vercode, cpus, memory):
     import vagrant
 
     if cpus is None or not isinstance(cpus, int) or not cpus > 0:
@@ -98,10 +100,10 @@ def run_vagrant(appid_vercode, cpus, memory):
             f"vagrant memory setting required, '{memory}' not a valid value!"
         )
 
-    vagrantfile = common_vm.get_vagrantfile_path(appid_vercode)
+    vagrantfile = common.get_vagrantfile_path(appid, vercode)
 
     # cleanup potentially still existsing vagrant VMs/dirs
-    common_vm.vagrant_destroy(appid_vercode)
+    common.vagrant_destroy(appid, vercode)
 
     # start new dedicated buildserver vagrant vm from scratch
     vagrantfile.parent.mkdir(parents=True)
@@ -135,13 +137,13 @@ def _error_on_flags(options, virt_container_type):
     pass
 
 
-def up(appid_vercode, virt_container_type, cpus=None, memory=None):
+def up(appid, vercode, virt_container_type, cpus=None, memory=None):
     if virt_container_type == 'vagrant':
         if cpus is None:
             raise BuildException(f'--cpus is required for {virt_container_type}')
         if memory is None:
             raise BuildException(f'--memory is required for {virt_container_type}')
-        run_vagrant(appid_vercode, cpus, memory)
+        run_vagrant(appid, vercode, cpus, memory)
     elif virt_container_type == 'podman':
         # TODO: we might rather ignore these two values, or print a warning
         # instead of crashing in this particular case
@@ -149,7 +151,7 @@ def up(appid_vercode, virt_container_type, cpus=None, memory=None):
             raise BuildException(f'--cpus is invalid for {virt_container_type}')
         if memory is not None:
             raise BuildException(f'--memory is invalid for {virt_container_type}')
-        run_podman(appid_vercode)
+        run_podman(appid, vercode)
 
 
 def main():
@@ -157,7 +159,7 @@ def main():
         description="Create dedicated VM/container to run single build."
     )
     common.setup_global_opts(parser)
-    common_vm.setup_virt_container_type_opts(parser)
+    common.setup_virt_container_type_opts(parser)
     parser.add_argument(
         "APPID:VERCODE",
         help="Application ID with Version Code in the form APPID:VERCODE",
@@ -177,12 +179,21 @@ def main():
     options = common.parse_args(parser)
     common.set_console_logging(options.verbose)
 
-    up(
-        options.__dict__['APPID:VERCODE'],
-        common_vm.get_virt_container_type_opt(options),
-        options.cpus,
-        options.memory,
-    )
+    try:
+        appid, vercode = common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
+        up(
+            appid,
+            vercode,
+            common.get_virt_container_type_opt(options),
+            options.cpus,
+            options.memory,
+        )
+    except Exception as e:
+        if options.verbose:
+            traceback.print_exc()
+        else:
+            print(e)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

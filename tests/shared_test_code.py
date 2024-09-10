@@ -31,7 +31,9 @@ class VerboseFalseOptions:
     verbose = False
 
 
-APPID_VERCODE = 'com.example:123'
+APPID = 'com.example'
+VERCODE = 123
+APPID_VERCODE = f'{APPID}:{VERCODE}'
 
 
 class TmpCwd:
