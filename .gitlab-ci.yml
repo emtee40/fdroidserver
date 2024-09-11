@@ -223,7 +223,7 @@ gradlew-fdroid:
         - gradlew-fdroid
         - tests/test_gradlew-fdroid
   script:
-    - apt-get install ca-certificates curl default-jdk-headless unzip
+    - apt-get install ca-certificates curl default-jdk-headless unzip python3-requests
     - ./tests/test_gradlew-fdroid
 
 
@@ -271,6 +271,7 @@ pylint:
     - pylint --output-format=colorized,pylint_gitlab.GitlabCodeClimateReporter:pylint-report.json
             fdroid
             makebuildserver
+            gradlew-fdroid
             setup.py
             fdroidserver/*.py
             tests/*.py
@@ -301,7 +302,6 @@ shellcheck:
         tests/run-tests
     # TODO make the gradlew things pass the standard above
     - shellcheck --severity=error --color
-        gradlew-fdroid
         tests/test_gradlew-fdroid
 
 # Check all the dependencies in Debian to mirror production.  CVEs are
