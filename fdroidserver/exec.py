@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 #
-# exec.py - part of the FDroid server tools
+# vmexec.py - part of the FDroid server tools
 # Copyright (C) 2024, Hans-Christoph Steiner <hans@eds.org>
+# Copyright (C) 2024, Michael Pöhn <michael@poehn.at>
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU Affero General Public License as published by
@@ -23,15 +24,28 @@ Since this is an internal command, the strings are not localized.
 """
 
 import sys
+import traceback
 from argparse import ArgumentParser
 
 from . import common
+
+
+def vmexec(appid, vercode, command=[], virt_container_type="vagrant", verbose=False):
+    common_vm.inside_exec(
+        appid,
+        vercode,
+        command,
+        virt_container_type=virt_container_type,
+        verbose=verbose,
+    )
 
 
 def main():
     parser = ArgumentParser(
         description="Run a subcommand in the buildserver container/box."
     )
+    common.setup_global_opts(parser)
+    common_vm.setup_virt_container_type_opts(parser)
     parser.add_argument(
         "APPID:VERCODE",
         help="Application ID with Version Code in the form APPID:VERCODE",
@@ -39,10 +53,24 @@ def main():
     parser.add_argument(
         "COMMAND", nargs="*", help="Command to run inside the container/box."
     )
-    common.setup_global_opts(parser)
     options = common.parse_args(parser)
     common.set_console_logging(options.verbose)
-    sys.exit(common.inside_exec(options.__dict__['APPID:VERCODE'], options.COMMAND))
+
+    try:
+        appid, vercode = common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
+        vmexec(
+            appid,
+            vercode,
+            command=options.COMMAND,
+            virt_container_type=common_vm.get_virt_container_type_opt(options),
+            verbose=options.verbose,
+        )
+    except Exception as e:
+        if options.verbose:
+            traceback.print_exc()
+        else:
+            print(e)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
