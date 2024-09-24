@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 #
-# push.py - part of the FDroid server tools
+# vmpush.py - part of the FDroid server tools
 # Copyright (C) 2024, Hans-Christoph Steiner <hans@eds.org>
+# Copyright (C) 2024, Michael Pöhn <michael@poehn.at>
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU Affero General Public License as published by
@@ -23,9 +24,11 @@ Since this is an internal command, the strings are not localized.
 """
 
 import os
+import sys
 import shutil
 import tarfile
 import tempfile
+import traceback
 import subprocess
 from argparse import ArgumentParser
 from pathlib import Path
@@ -88,68 +91,61 @@ def podman_push(paths, appid, vercode, recursive, root):
         container.put_archive(common.BUILD_HOME, tf.read())
 
 
-def vagrant_push(paths, appid, vercode, recursive, root):
+def vagrant_push(paths, appid, vercode, recursive, root, verbose=False):
     """Push files into a build specific vagrant VM."""
-    # TODO implement with `vagrant ssh` and rsync?
-
-    # check whether vagrant scp is installed
+    # check whether vagrant and scp are installed
     vgrntbin = shutil.which("vagrant")
     if vgrntbin is None:
         raise Exception("'vagrant' not found, make sure it's installed")
+    rsyncbin = shutil.which("rsync")
+    if rsyncbin is None:
+        raise Exception("'rsync' not found, make sure it's installed")
 
-    try:
-        subprocess.check_call(
-            (
-                vgrntbin,
-                "scp",
-                '--help',
-            ),
-            stdout=subprocess.DEVNULL,
+    vagrantfile = common_vm.get_vagrantfile_path(appid, vercode)
+    with tempfile.NamedTemporaryFile('wt', encoding="utf8") as tf:
+        tf.write(
+            subprocess.check_output(
+                [vgrntbin, 'ssh-config'],
+                cwd=vagrantfile.parent,
+            ).decode('utf8')
         )
-    except subprocess.CalledProcessError as e:
-        raise Exception(
-            "'vagrant scp' not found, make sure vagrant scp plugin is installed"
-        ) from e
+        tf.flush()
+        ssh_config_file = tf.name
 
-    vagrantfile = common.get_vagrantfile_path(appid, vercode)
-
-    for path in paths:
-        # with vagrant scp every push is recursive and they don't seem to
-        # provide an option to change that, so I've added a custom check here
-        if Path(path).is_dir and not recursive:
-            raise Exception(
-                f"tired to push '{path}', which is a directiroy, but recursive flag isn't specified"
-            )
-
-        print(f"{path}", "->", f":{common.BUILD_HOME}/{path}")
-        subprocess.check_call(
-            (
-                vgrntbin,
-                "scp",
-                Path(f"{path}".lstrip(":")).absolute(),
-                f':{common.BUILD_HOME}/{path}',
-            ),
-            cwd=vagrantfile.parent,
-            stdout=subprocess.DEVNULL,
-        )
         vm_user = "root" if root else "vagrant"
-        subprocess.check_call(
-            (
-                vgrntbin,
-                "ssh",
-                "-c",
-                f'chown --recursive {vm_user}:{vm_user} {common.BUILD_HOME}/{path}',
-            ),
-            cwd=vagrantfile.parent,
-            stdout=subprocess.DEVNULL,
-        )
-
-
-# TODO split out shared code into _podman.py, _vagrant.py, etc
+        for path in paths:
+            cmd = [
+                rsyncbin,
+                '-av',
+                '--progress',
+                '--relative',
+                '-e',
+                f'ssh -F {ssh_config_file}',
+                path,
+                'default:{}'.format(common.BUILD_HOME),
+            ]
+            subprocess.check_call(
+                cmd,
+            )
+            subprocess.check_call(
+                (
+                    vgrntbin,
+                    "ssh",
+                    "-c",
+                    f'chown --recursive {vm_user}:{vm_user} {common.BUILD_HOME}/{path}',
+                ),
+                cwd=vagrantfile.parent,
+            )
 
 
 def push_wrapper(
-    paths, appid, vercode, virt_container_type, recursive=True, root=False
+    paths,
+    appid,
+    vercode,
+    virt_container_type,
+    recursive=True,
+    root=False,
+    verbose=False,
 ):
     if virt_container_type == 'vagrant':
         vagrant_push(paths, appid, vercode, recursive, root)
@@ -158,6 +154,7 @@ def push_wrapper(
 
 
 def make_file_list(appid, vercode):
+    """Assemble list of files/folders that go into this specific build."""
     files = [f'build/{appid}', f'metadata/{appid}.yml']
     app_dir = f'metadata/{appid}'
     if Path(app_dir).exists():
@@ -173,42 +170,39 @@ def make_file_list(appid, vercode):
     return files
 
 
-def push(appid, vercode, virt_container_type):
-    if virt_container_type == "vagrant":
-        subprocess.check_call(
-            (
-                shutil.which("vagrant"),
-                "ssh",
-                "-c",
-                f"mkdir -p {common.BUILD_HOME}/build/extlib {common.BUILD_HOME}/build/srclib",
-            ),
-            cwd=common.get_vagrantfile_path(appid, vercode).parent,
-            stdout=subprocess.DEVNULL,
-        )
-    else:
+def vmpush(appid, vercode, virt_container_type="vagrant", verbose=False):
+    if virt_container_type == "podman":
         push_wrapper(
             ['build', 'build/extlib', 'build/srclib'],
             appid,
             vercode,
             virt_container_type,
             recursive=False,
+            verbose=verbose,
         )
     push_wrapper(
         make_file_list(appid, vercode),
         appid,
         vercode,
         virt_container_type,
+        verbose=verbose,
     )
 
     # fdroidserver is pushed in every build
-    os.chdir(Path(__file__).parent.parent)
-    push_wrapper(
-        ['fdroidserver', 'fdroid', 'gradlew-fdroid'],
-        appid,
-        vercode,
-        virt_container_type,
-        root=True,
-    )
+    cwd = Path('.').absolute()
+    try:
+        os.chdir(Path(__file__).parent.parent)
+        push_wrapper(
+            ['fdroidserver', 'fdroid', 'gradlew-fdroid'],
+            appid,
+            vercode,
+            virt_container_type,
+            # root=True,  # this won't work since we're already locked out of root in vagrant VMs
+            # TODO: split into separate subcommand?
+            verbose=verbose,
+        )
+    finally:
+        os.chdir(cwd)
 
 
 def main():
@@ -224,13 +218,20 @@ def main():
     options = common.parse_args(parser)
     common.set_console_logging(options.verbose)
 
-    appid, vercode = common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
-
-    push(
-        appid,
-        vercode,
-        common.get_virt_container_type_opt(options),
-    )
+    try:
+        appid, vercode = common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
+        vmpush(
+            appid,
+            vercode,
+            virt_container_type=common_vm.get_virt_container_type_opt(options),
+            verbose=options.verbose,
+        )
+    except Exception as e:
+        if options.verbose:
+            traceback.print_exc()
+        else:
+            print(e)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

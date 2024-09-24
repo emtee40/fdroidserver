@@ -5085,10 +5085,8 @@ def inside_exec(appid, vercode, command, virt_container_type="vagrant", verbose=
 
 def podman_exec(appid, vercode, command, verbose=False):
     """Execute command inside podmain container of a specific build."""
-    o = subprocess.STDOUT if verbose else subprocess.DEVNULL
-
     container_name = get_container_name(appid, vercode)
-    p = subprocess.run(
+    subprocess.run(
         [
             'podman',
             'exec',
@@ -5102,10 +5100,7 @@ def podman_exec(appid, vercode, command, verbose=False):
         ],
         input=shlex.join(command),
         text=True,
-        stdout=o,
-        stderr=o,
     )
-    return p.returncode
 
 
 # TODO: not referenced anywhere, remove?
@@ -5182,8 +5177,7 @@ def get_vagrantfile_path(appid, vercode):
 
 def vagrant_exec(appid, vercode, command, verbose=False):
     vagrantfile = get_vagrantfile_path(appid, vercode)
-    # o = subprocess.STDOUT if verbose else subprocess.DEVNULL
-    print(shlex.join(command))
+    # print(shlex.join(command))
     subprocess.check_call(
         (
             shutil.which('vagrant'),
@@ -5192,8 +5186,6 @@ def vagrant_exec(appid, vercode, command, verbose=False):
             shlex.join(command),
         ),
         cwd=vagrantfile.parent,
-        # stdout=o,
-        # stderr=o,
     )
 
 
