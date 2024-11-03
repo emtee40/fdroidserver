@@ -81,7 +81,6 @@ with open('buildserver/Vagrantfile') as fp:
         sys.exit(1)
     config['basebox'] = m.group(1)
 config['basebox_version'] = BASEBOX_VERSION_DEFAULT
-config['cachedir'] = os.path.join(os.getenv('HOME'), '.cache', 'fdroidserver')
 
 show_config_deprecation = False
 if os.path.exists('makebuildserver.config.py'):
