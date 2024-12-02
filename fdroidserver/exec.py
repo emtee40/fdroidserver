@@ -31,7 +31,7 @@ from . import common
 
 
 def vmexec(appid, vercode, command=[], virt_container_type="vagrant", verbose=False):
-    common_vm.inside_exec(
+    common.inside_exec(
         appid,
         vercode,
         command,
@@ -45,7 +45,7 @@ def main():
         description="Run a subcommand in the buildserver container/box."
     )
     common.setup_global_opts(parser)
-    common_vm.setup_virt_container_type_opts(parser)
+    common.setup_virt_container_type_opts(parser)
     parser.add_argument(
         "APPID:VERCODE",
         help="Application ID with Version Code in the form APPID:VERCODE",
@@ -62,7 +62,7 @@ def main():
             appid,
             vercode,
             command=options.COMMAND,
-            virt_container_type=common_vm.get_virt_container_type_opt(options),
+            virt_container_type=common.get_virt_container_type_opt(options),
             verbose=options.verbose,
         )
     except Exception as e:

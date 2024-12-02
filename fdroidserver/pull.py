@@ -22,18 +22,20 @@ Since this is an internal command, the strings are not localized.
 
 """
 
-import logging
 import os
+import sys
+import logging
 import tarfile
 import tempfile
+import traceback
 from argparse import ArgumentParser
 
 from . import common, metadata
 
 
-def podman_pull(appid_vercode, path):
+def podman_pull(appid, vercode, path):
     path_in_container = os.path.join(common.BUILD_HOME, path)
-    container = common.get_podman_container(appid_vercode)
+    container = common.get_podman_container(appid, vercode)
     stream, stat = container.get_archive(path_in_container)
     if not stat['linkTarget'].endswith(path) or stat['name'] != os.path.basename(path):
         logging.warning(f'{path} not found!')
@@ -46,13 +48,13 @@ def podman_pull(appid_vercode, path):
             tar.extract(stat['name'], 'unsigned', set_attrs=False)
 
 
-def vagrant_pull(appid_vercode, path):
+def vagrant_pull(appid, vercode, path):
     path_in_vm = os.path.join(common.BUILD_HOME, path)
-    path_in_vm
+    # TODO: contine implementing ...
+    raise NotImplemented()
 
 
-def make_file_list(appid_vercode):
-    appid, vercode = common.split_pkg_arg(appid_vercode)
+def make_file_list(appid, vercode):
     app, build = metadata.read_build_metadata(appid, vercode, check_disabled=False)
     ext = common.get_output_extension(build)
     return [
@@ -61,17 +63,17 @@ def make_file_list(appid_vercode):
     ]
 
 
-def pull_wrapper(appid_vercode, verbose=False):
+def vmpull(appid, vercode, verbose=False):
     os.makedirs('unsigned', exist_ok=True)
-    files = make_file_list(appid_vercode)
+    files = make_file_list(appid, vercode)
     virt_container_type = common.get_virt_container_type()
     for f in files:
         if verbose:
-            logging.info(f"""Pulling {f} from {appid_vercode}""")
+            logging.info(f"""Pulling {f} from {appid}:{vercode}""")
         if virt_container_type == 'vagrant':
-            vagrant_pull(appid_vercode, f)
+            vagrant_pull(appid, vercode, f)
         elif virt_container_type == 'podman':
-            podman_pull(appid_vercode, f)
+            podman_pull(appid, vercode, f)
 
 
 def main():
@@ -79,13 +81,23 @@ def main():
         description="Pull build products from the buildserver container/box."
     )
     common.setup_global_opts(parser)
+    common.setup_virt_container_type_opts(parser)
     parser.add_argument(
         "APPID:VERCODE",
         help="Application ID with Version Code in the form APPID:VERCODE",
     )
     options = common.parse_args(parser)
     common.set_console_logging(options.verbose)
-    pull_wrapper(options.__dict__['APPID:VERCODE'], options.verbose)
+
+    try:
+        appid, vercode = common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
+        vmpull(appid, vercode, options.verbose)
+    except Exception as e:
+        if options.verbose:
+            traceback.print_exc()
+        else:
+            print(e)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

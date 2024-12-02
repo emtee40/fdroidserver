@@ -101,7 +101,7 @@ def vagrant_push(paths, appid, vercode, recursive, root, verbose=False):
     if rsyncbin is None:
         raise Exception("'rsync' not found, make sure it's installed")
 
-    vagrantfile = common_vm.get_vagrantfile_path(appid, vercode)
+    vagrantfile = common.get_vagrantfile_path(appid, vercode)
     with tempfile.NamedTemporaryFile('wt', encoding="utf8") as tf:
         tf.write(
             subprocess.check_output(
@@ -223,7 +223,7 @@ def main():
         vmpush(
             appid,
             vercode,
-            virt_container_type=common_vm.get_virt_container_type_opt(options),
+            virt_container_type=common.get_virt_container_type_opt(options),
             verbose=options.verbose,
         )
     except Exception as e:

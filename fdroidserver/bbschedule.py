@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 #
-# build.py - part of the FDroid server tools
+# bbschedule.py - part of the FDroid server tools
 # Copyright (C) 2024, Michael Pöhn <michael@poehn.at>
 #
 # This program is free software: you can redistribute it and/or modify
@@ -92,9 +92,19 @@ def get_output_extension(build):
     return 'apk'
 
 
+def bbschedule(limit=None):
+    apps = fdroidserver.metadata.read_metadata()
+    schedule = collect_schedule_entries(apps)
+
+    if limit:
+        schedule = schedule[:limit]
+
+    return schedule
+
+
 def main():
     parser = argparse.ArgumentParser(
-        description=_(""""""),
+        description=_("""print not yet built apps in JSON fromat to STDOUT"""),
     )
     parser.add_argument(
         "--pretty",
@@ -102,6 +112,14 @@ def main():
         action="store_true",
         default=False,
         help="pretty output formatting",
+    )
+    parser.add_argument(
+        "--limit",
+        "-l",
+        type=int,
+        help="limit the number of apps in output (e.g. if you wan to set "
+        "a batch size)",
+        default=None,
     )
 
     # fdroid args/opts boilerplate
@@ -111,9 +129,7 @@ def main():
     config  # silcense pyflakes
 
     try:
-        apps = fdroidserver.metadata.read_metadata()
-        schedule = collect_schedule_entries(apps)
-
+        schedule = bbschedule(limit=options.limit)
         indent = 2 if options.pretty else None
         print(json.dumps(schedule, indent=indent))
     except Exception as e:
