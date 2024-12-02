@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 
 import os
-import sys
-import inspect
 import tempfile
 import unittest
 import unittest.mock
 
 import fdroidserver.schedule_build
 import fdroidserver.metadata
-from .testcommon import TmpCwd, mkdtemp
+from .testcommon import TmpCwd
 
 
 class IsBinaryArtifactPresentTest(unittest.TestCase):
