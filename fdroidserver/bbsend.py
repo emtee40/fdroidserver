@@ -67,7 +67,7 @@ def main():
         help="read JSON schedule data from stdin. (typically created by `fdroid schedule_build`)",
     )
     parser.add_argument(
-        "APP_VERSION",
+            "APPID:VERCODE",
         nargs="*",
         help=_("app id and version code tuple 'APPID:VERCODE'"),
     )
@@ -79,17 +79,17 @@ def main():
 
     config  # silence pyflakes
 
-    if not options.stdin and len(options.APP_VERSION) <= 0:
-        print("error: either specify APP_VERSION or -i (see -h for help)")
+    if not options.stdin and len(options.__dict__['APPID:VERCODE']) <= 0:
+        print("error: either specify APPID:VERCODE or -i (see -h for help)")
         sys.exit(1)
 
-    if options.stdin and len(options.APP_VERSION) > 0:
+    if options.stdin and len(options.__dict__['APPID:VERCODE']) > 0:
         print(
-            "error: you can not specify both APP_VERSION and -i at the same time (see -h for help)"
+            "error: you can not specify both APPID:VERCODE and -i at the same time (see -h for help)"
         )
         sys.exit(1)
 
-    for appver in options.APP_VERSION:
+    for appver in options.__dict__['APPID:VERCODE']:
         package_name, version_code = fdroidserver.common.split_pkg_arg(appver)
         # app, build = fdroidserver.metadata.read_build_metadata(package_name, version_code)
 
