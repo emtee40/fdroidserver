@@ -5013,14 +5013,7 @@ FDROIDORG_FINGERPRINT = (
 
 
 def get_podman_client():
-    """Return an instance of podman-py to work with Podman.
-
-    podman-py uses XDG_RUNTIME_DIR to find the podman socket, but
-    headless servers do not set it.
-    https://github.com/containers/podman-py/blob/d4668d51ec2124240281a66a7736371ef7b001ff/podman/client.py#L73C1-L73C59
-    https://github.com/containers/podman-py/blob/d4668d51ec2124240281a66a7736371ef7b001ff/podman/api/path_utils.py#L12
-
-    """
+    """Return an instance of podman-py to work with Podman."""
     import podman
 
     # delete proxy env vars
@@ -5029,13 +5022,7 @@ def get_podman_client():
         if 'proxy' in k.lower():
             del os.environ[k]
 
-    xdg_runtime_dir = os.getenv('XDG_RUNTIME_DIR')
-    if not xdg_runtime_dir:
-        xdg_runtime_dir = f'/run/user/{os.getuid()}'
-
-    client = podman.PodmanClient(
-        base_url=f"http+unix://{xdg_runtime_dir}/podman/podman.sock"
-    )
+    client = podman.PodmanClient()
     if not client.ping():
         logging.error(f'No Podman service found at {client.base_url}!')
         sys.exit(1)
