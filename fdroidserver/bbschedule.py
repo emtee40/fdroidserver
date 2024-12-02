@@ -72,14 +72,15 @@ def collect_schedule_entries(apps):
         if not app.get("Disabled"):
             for build in app.get("Builds", {}):
                 if not build.get("disable"):
-                    if not is_binary_artifact_present(appid, build):
-                        schedule.append(
-                            {
-                                "applicationId": appid,
-                                "versionCode": build.get("versionCode"),
-                                "timeout": build.get("timeout"),
-                            }
-                        )
+                    if app.get("CurrentVersionCode") == build.get("versionCode"):
+                        if not is_binary_artifact_present(appid, build):
+                            schedule.append(
+                                {
+                                    "applicationId": appid,
+                                    "versionCode": build.get("versionCode"),
+                                    "timeout": build.get("timeout"),
+                                }
+                            )
     return schedule
 
 
@@ -92,10 +93,12 @@ def get_output_extension(build):
     return 'apk'
 
 
-def bbschedule(limit=None):
+def bbschedule(limit=None, offset=None):
     apps = fdroidserver.metadata.read_metadata()
     schedule = collect_schedule_entries(apps)
 
+    if offset:
+        schedule = schedule[offset:]
     if limit:
         schedule = schedule[:limit]
 
@@ -121,6 +124,14 @@ def main():
         "a batch size)",
         default=None,
     )
+    parser.add_argument(
+        "--offset",
+        "-o",
+        type=int,
+        help="offset the generated schedule (e.g. if you want to skip "
+        "building the first couple of apps for a batch)",
+        default=None,
+    )
 
     # fdroid args/opts boilerplate
     fdroidserver.common.setup_global_opts(parser)
@@ -129,7 +140,7 @@ def main():
     config  # silcense pyflakes
 
     try:
-        schedule = bbschedule(limit=options.limit)
+        schedule = bbschedule(limit=options.limit, offset=options.offset)
         indent = 2 if options.pretty else None
         print(json.dumps(schedule, indent=indent))
     except Exception as e:
