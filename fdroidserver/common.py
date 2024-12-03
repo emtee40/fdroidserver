@@ -5086,7 +5086,7 @@ def inside_exec(appid, vercode, command, virt_container_type="vagrant", verbose=
 def podman_exec(appid, vercode, command, verbose=False):
     """Execute command inside podmain container of a specific build."""
     container_name = get_container_name(appid, vercode)
-    subprocess.run(
+    r = subprocess.run(
         [
             'podman',
             'exec',
@@ -5101,6 +5101,8 @@ def podman_exec(appid, vercode, command, verbose=False):
         input=shlex.join(command),
         text=True,
     )
+    if r.returncode != 0:
+        raise Exception(f"Error: podman subprocess failed [{r.returncode}] ('{' '.join(r.args)}')")
 
 
 # TODO: not referenced anywhere, remove?
@@ -5178,7 +5180,7 @@ def get_vagrantfile_path(appid, vercode):
 def vagrant_exec(appid, vercode, command, verbose=False):
     vagrantfile = get_vagrantfile_path(appid, vercode)
     # print(shlex.join(command))
-    subprocess.check_call(
+    r = subprocess.check_call(
         (
             shutil.which('vagrant'),
             'ssh',
@@ -5187,6 +5189,8 @@ def vagrant_exec(appid, vercode, command, verbose=False):
         ),
         cwd=vagrantfile.parent,
     )
+    if r.returncode != 0:
+        raise Exception(f"Error: vagrant subprocess failed [{r.returncode}] ('{' '.join(r.args)}')")
 
 
 def vagrant_destroy(appid, vercode):

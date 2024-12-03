@@ -171,7 +171,7 @@ def init_build(app, build, config):
 
     if p is not None and p.returncode != 0:
         raise fdroidserver.exception.BuildException(
-            "Error cleaning %s:%s" % (app.id, build.versionName), p.output
+            "Error cleaning %s:%s" % (app.id, build.versionCode), p.output
         )
 
     return gradletasks
