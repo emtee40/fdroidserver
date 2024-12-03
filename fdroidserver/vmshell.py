@@ -29,6 +29,9 @@ def vmshell(appid, vercode, virt_container_type="vagrant", verbose=False):
     if virt_container_type == "vagrant":
         vagrantfile = common.get_vagrantfile_path(appid, vercode)
         subprocess.check_call(("vagrant", "ssh"), cwd=vagrantfile.parent)
+    elif virt_container_type == "podman":
+        container_name = common.get_container_name(appid, vercode)
+        subprocess.check_call(["podman", "exec", "-it", container_name, "/bin/bash"])
     else:
         raise Exception(f"'{virt_container_type}' not supported")
 
