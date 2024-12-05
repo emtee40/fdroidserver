@@ -152,6 +152,21 @@ def push_wrapper(
     elif virt_container_type == 'podman':
         podman_push(paths, appid, vercode, recursive, root)
 
+    # fix permissions of pushed files
+    common.inside_exec(
+        appid,
+        vercode,
+        [
+            'sudo',
+            'chown',
+            '-R',
+            'vagrant:vagrant',
+            '/home/vagrant',
+        ],
+        virt_container_type=virt_container_type,
+        verbose=verbose,
+    )
+
 
 def make_file_list(appid, vercode):
     """Assemble list of files/folders that go into this specific build."""
