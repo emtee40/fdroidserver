@@ -2477,8 +2477,10 @@ def getsrclib(spec, srclib_dir, basepath=False,
     else:
         name, ref, number, subdir = parse_srclib_spec(spec)
 
+    if len(fdroidserver.metadata.srclibs) == 0:
+        fdroidserver.metadata.read_srclibs()
     if name not in fdroidserver.metadata.srclibs:
-        raise VCSException('srclib ' + name + ' not found.')
+        raise VCSException(f"srclib '{name}' metadata file not found.")
 
     srclib = fdroidserver.metadata.srclibs[name]
 
