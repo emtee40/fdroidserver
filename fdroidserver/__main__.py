@@ -70,6 +70,7 @@ COMMANDS_INTERNAL = [
     "up",
     "exec",
     "build_inside_sudo",
+    "vmprepare",
     "vmshell",
     "vmstatus",
 ]

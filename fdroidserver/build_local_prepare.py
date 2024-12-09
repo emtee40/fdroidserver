@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 #
-# build.py - part of the FDroid server tools
+# build_local_prepare.py - part of the FDroid server tools
 # Copyright (C) 2024, Michael Pöhn <michael@poehn.at>
 #
 # This program is free software: you can redistribute it and/or modify
@@ -43,7 +43,7 @@ def main():
         ),
     )
     parser.add_argument(
-        "APP_VERSION",
+        "APP:VERCODE",
         help=_("app id and version code tuple 'APPID:VERCODE'"),
     )
 
@@ -54,7 +54,7 @@ def main():
 
     config  # silence pyflakes
 
-    package_name, version_code = fdroidserver.common.split_pkg_arg(options.APP_VERSION)
+    package_name, version_code = fdroidserver.common.split_pkg_arg(options.__dict__['APP:VERCODE'])
     app, build = fdroidserver.metadata.read_build_metadata(package_name, version_code)
 
     # prepare folders for git/vcs checkout
