@@ -62,6 +62,7 @@ COMMANDS_INTERNAL = [
     "build_local_prepare",
     "build_local_run",
     "destroy",
+    "fetchsrc",
     "pull",
     "push",
     "schedule_verify",
