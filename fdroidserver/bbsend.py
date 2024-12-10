@@ -21,6 +21,7 @@ import os
 import sys
 import json
 import shutil
+import logging
 import argparse
 import subprocess
 
@@ -28,12 +29,11 @@ from fdroidserver import _
 import fdroidserver.common
 
 
-def send_to_buildbot(package_name, version_code):
+def send_to_buildbot(package_name, version_code, verbose=False):
     git_revision = str(
         subprocess.check_output(["git", "-C", ".", "describe", "--always"]),
         encoding="utf=8",
     ).strip()
-    print(git_revision)
     cmd = [
         shutil.which("buildbot"),
         "sendchange",
@@ -49,8 +49,18 @@ def send_to_buildbot(package_name, version_code):
         "--property=packageName:{}".format(package_name),
         "metadata/{}.yml".format(package_name),
     ]
-    print("cmd", cmd)
-    subprocess.call(cmd)
+    logging.info(f"sending buildbot build request for {package_name}:{version_code}")
+    logging.debug("'%s'", ' '.join(cmd))
+    r = subprocess.run(
+        cmd,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    if r.returncode > 0:
+        raise Exception(
+            f"error: sending build request for '{package_name}:{version_code}' failed.\nstdout: {r.stdou}\nstderr: {r.stderr}"
+        )
 
 
 def main():
@@ -67,7 +77,7 @@ def main():
         help="read JSON schedule data from stdin. (typically created by `fdroid schedule_build`)",
     )
     parser.add_argument(
-            "APPID:VERCODE",
+        "APPID:VERCODE",
         nargs="*",
         help=_("app id and version code tuple 'APPID:VERCODE'"),
     )
@@ -93,12 +103,20 @@ def main():
         package_name, version_code = fdroidserver.common.split_pkg_arg(appver)
         # app, build = fdroidserver.metadata.read_build_metadata(package_name, version_code)
 
-        send_to_buildbot(package_name, version_code)
+        send_to_buildbot(
+            package_name,
+            version_code,
+            verbose=options.verbose,
+        )
 
     if options.stdin:
         json_input = json.loads(sys.stdin.read())
         for appver in json_input:
-            send_to_buildbot(appver["applicationId"], appver["versionCode"])
+            send_to_buildbot(
+                appver["applicationId"],
+                appver["versionCode"],
+                verbose=options.verbose,
+            )
 
 
 if __name__ == "__main__":
