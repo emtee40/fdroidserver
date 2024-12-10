@@ -206,9 +206,9 @@ def vmpush(appid, vercode, virt_container_type="vagrant", verbose=False):
     # fdroidserver is pushed in every build
     cwd = Path('.').absolute()
     try:
-        os.chdir(Path(__file__).parent.parent)
+        os.chdir(Path(__file__).parent.parent.parent)
         push_wrapper(
-            ['fdroidserver', 'fdroid', 'gradlew-fdroid'],
+            ['fdroidserver/fdroidserver', 'fdroidserver/fdroid', 'fdroidserver/gradlew-fdroid'],
             appid,
             vercode,
             virt_container_type,
