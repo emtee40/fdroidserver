@@ -216,6 +216,16 @@ def vmpush(appid, vercode, virt_container_type="vagrant", verbose=False):
             # TODO: split into separate subcommand?
             verbose=verbose,
         )
+
+        # fix owner after pushing files
+        # TODO: check why sudo is working here, shouldn't that be locked already?
+        common.inside_exec(
+            appid,
+            vercode,
+            ['sudo', 'chown', '-R', 'vagrant:vagrant', '/home/vagrant'],
+            virt_container_type=virt_container_type,
+            verbose=verbose,
+        )
     finally:
         os.chdir(cwd)
 
