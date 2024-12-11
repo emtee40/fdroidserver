@@ -72,6 +72,7 @@ COMMANDS_INTERNAL = [
     "exec",
     "build_inside_sudo",
     "vmprepare",
+    "vmbuild",
     "vmshell",
     "vmstatus",
 ]

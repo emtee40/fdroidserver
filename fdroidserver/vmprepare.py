@@ -32,7 +32,7 @@ import fdroidserver.common
 def main():
     parser = argparse.ArgumentParser(
         description=_(
-            "do steps to prepare a build inside a fdrodi managed build vm/container"
+            "prepare a build inside a fdroid managed build vm/container"
         ),
     )
     # fdroid args/opts boilerplate
