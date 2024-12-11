@@ -50,7 +50,7 @@ def main():
 
     try:
         appid, vercode = fdroidserver.common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
-        cmd = ["/home/vagrant/fdroid", "build_local_prepare", f"{appid}:{vercode}"]
+        cmd = ["/home/vagrant/fdroidserver/fdroid", "build_local_prepare", f"{appid}:{vercode}"]
         if options.verbose:
             cmd.append("--verbose")
         fdroidserver.common.inside_exec(
