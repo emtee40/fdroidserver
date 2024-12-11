@@ -20,13 +20,24 @@
 import os
 import sys
 import json
-import traceback
+import urllib
 import argparse
+import traceback
 
 from fdroidserver import _
 import fdroidserver.common
 import fdroidserver.metadata
 import fdroidserver.update
+
+
+def get_web_index(index_v2_url="https://f-droid.org/repo/index-v2.json"):
+    with urllib.request.urlopen(index_v2_url) as response:
+        raw = response.read().decode('utf-8')
+        return json.loads(raw)
+
+
+def published_apps(index_v2={}):
+    return index_v2.get("packages", {}).keys()
 
 
 def is_binary_artifact_present(appid, build):
@@ -93,8 +104,16 @@ def get_output_extension(build):
     return 'apk'
 
 
-def bbschedule(limit=None, offset=None):
+def bbschedule(limit=None, offset=None, published_only=False):
     apps = fdroidserver.metadata.read_metadata()
+
+    if published_only:
+        pub_apps = published_apps(index_v2=get_web_index())
+        appids = [x for x in apps.keys()]
+        for appid in appids:
+            if appid not in pub_apps:
+                del(apps[appid])
+
     schedule = collect_schedule_entries(apps)
 
     if offset:
@@ -132,6 +151,11 @@ def main():
         "building the first couple of apps for a batch)",
         default=None,
     )
+    parser.add_argument(
+        "--published-only",
+        action="store_true",
+        default=False,
+    )
 
     # fdroid args/opts boilerplate
     fdroidserver.common.setup_global_opts(parser)
@@ -140,7 +164,11 @@ def main():
     config  # silcense pyflakes
 
     try:
-        schedule = bbschedule(limit=options.limit, offset=options.offset)
+        schedule = bbschedule(
+            limit=options.limit,
+            offset=options.offset,
+            published_only=options.published_only,
+        )
         indent = 2 if options.pretty else None
         print(json.dumps(schedule, indent=indent))
     except Exception as e:
