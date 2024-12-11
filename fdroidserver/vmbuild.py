@@ -23,6 +23,7 @@ import json
 import shutil
 import logging
 import argparse
+import traceback
 import subprocess
 
 from fdroidserver import _
