@@ -175,6 +175,7 @@ def make_file_list(appid, vercode):
     if Path(app_dir).exists():
         files.append(app_dir)
     app, build = metadata.read_build_metadata(appid, vercode, check_disabled=False)
+
     for lib in build.srclibs:
         srclib = common.getsrclib(lib, 'build/srclib', basepath=True, prepare=False)
         if srclib:
@@ -182,6 +183,15 @@ def make_file_list(appid, vercode):
             files.append(f"srclibs/{srclib[0]}.yml")
             # srclib sourcecode
             files.append(srclib[2])
+
+    extlib_paths = [f"build/extlib/{l}" for l in build.extlibs]
+    missing_extlibs = [p for p in extlib_paths if not os.path.exists(p)]
+    if any(missing_extlibs):
+        raise Exception(
+            "error: requested missing extlibs: {}".format(l=" ".join(missing_extlibs))
+        )
+    files.extend(extlib_paths)
+
     return files
 
 
@@ -208,7 +218,11 @@ def vmpush(appid, vercode, virt_container_type="vagrant", verbose=False):
     try:
         os.chdir(Path(__file__).parent.parent.parent)
         push_wrapper(
-            ['fdroidserver/fdroidserver', 'fdroidserver/fdroid', 'fdroidserver/gradlew-fdroid'],
+            [
+                'fdroidserver/fdroidserver',
+                'fdroidserver/fdroid',
+                'fdroidserver/gradlew-fdroid',
+            ],
             appid,
             vercode,
             virt_container_type,
