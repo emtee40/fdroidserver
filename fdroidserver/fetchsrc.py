@@ -23,27 +23,18 @@ The 'fdroid build' gitlab-ci job uses --on-server, which does not
 set up the srclibs.  This subcommand does the missing setup.
 """
 
-import argparse
 import os
+import sys
 import pprint
+import argparse
+import traceback
 from fdroidserver import _, common, metadata
 
 
-def main():
-    parser = argparse.ArgumentParser(description="setup srclibs for building")
-    common.setup_global_opts(parser)
-    parser.add_argument(
-        "APPID:VERCODE",
-        nargs='*',
-        help=_(
-            "applicationId with optional versionCode in the form APPID[:VERCODE]",
-        ),
-    )
-    metadata.add_metadata_arguments(parser)
-    options = common.parse_args(parser)
-
+def fetchsrc(appid, vercode):
+    # TODO: clean this up so that is only reads actually requestsed stuff
     apps = common.read_app_args(
-        options.__dict__["APPID:VERCODE"],
+        [f'{appid}:{vercode}'],
         allow_version_codes=True,
         sort_by_time=True,
     )
@@ -67,8 +58,38 @@ def main():
                     common.getsrclib(lib, srclib_dir, prepare=False, build=build),
                 )
 
-    print('Set up srclibs:')
-    pprint.pprint(srclibpaths)
+
+def main():
+    parser = argparse.ArgumentParser(description="setup srclibs for building")
+    common.setup_global_opts(parser)
+    parser.add_argument(
+        "APPID:VERCODE",
+        nargs='+',
+        help=_(
+            "applicationId with optional versionCode in the form APPID[:VERCODE]",
+        ),
+    )
+    metadata.add_metadata_arguments(parser)
+    options = common.parse_args(parser)
+
+    try:
+        for appid_vercode in options.__dict__['APPID:VERCODE']:
+            appid, vercode = common.split_pkg_arg(appid_vercode)
+            srclib_path = fetchsrc(
+                appid,
+                vercode,
+            )
+        # TODO: decide whether we want some output here, this is what
+        # fetchsrclibs used to print:
+        # print('Set up srclibs:')
+        # pprint.pprint(srclibpaths)
+    except Exception as e:
+        if options.verbose:
+            traceback.print_exc()
+        else:
+            print(e)
+        sys.exit(1)
+
 
 
 if __name__ == "__main__":
