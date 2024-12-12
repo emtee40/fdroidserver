@@ -68,6 +68,7 @@ COMMANDS_INTERNAL = [
     "schedule_verify",
     "bbschedule",
     "bbsend",
+    "nextbuild",
     "up",
     "exec",
     "build_inside_sudo",
