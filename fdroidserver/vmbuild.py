@@ -30,6 +30,19 @@ from fdroidserver import _
 import fdroidserver.common
 
 
+def vmbuild(appid, vercode, virt_container_type="vagrant", verbose=False):
+    cmd = ["/home/vagrant/fdroidserver/fdroid", "build_local_run", f"{appid}:{vercode}"]
+    if verbose:
+        cmd.append("--verbose")
+    fdroidserver.common.inside_exec(
+        appid,
+        vercode,
+        cmd,
+        virt_container_type=virt_container_type,
+        verbose=verbose,
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=_(
@@ -51,13 +64,9 @@ def main():
 
     try:
         appid, vercode = fdroidserver.common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
-        cmd = ["/home/vagrant/fdroidserver/fdroid", "build_local_run", f"{appid}:{vercode}"]
-        if options.verbose:
-            cmd.append("--verbose")
-        fdroidserver.common.inside_exec(
+        vmbuild(
             appid,
             vercode,
-            cmd,
             virt_container_type=fdroidserver.common.get_virt_container_type_opt(options),
             verbose=options.verbose,
         )
