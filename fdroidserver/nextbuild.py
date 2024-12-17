@@ -32,20 +32,33 @@ import fdroidserver.up
 import fdroidserver.build_inside_sudo
 import fdroidserver.fetchsrc
 import fdroidserver.push
+import fdroidserver.vmprepare
 import fdroidserver.vmbuild
 import fdroidserver.pull
 import fdroidserver.destroy
 
 
-def nextbuild(appid, vercode, virt_container_type, cpus=None, memory=None, verbose=False):
+def nextbuild(
+    appid,
+    vercode,
+    virt_container_type,
+    cpus=None,
+    memory=None,
+    skip_destroy=False,
+    verbose=False,
+):
     app, build = fdroidserver.metadata.read_build_metadata(appid, vercode)
 
     try:
         logging.info(f"-- fdroid up {appid}:{vercode}")
-        fdroidserver.up.up(appid, vercode, virt_container_type, cpus=cpus, memory=memory)
+        fdroidserver.up.up(
+            appid, vercode, virt_container_type, cpus=cpus, memory=memory,
+        )
 
         logging.info(f"-- fdroid build_inside_sudo {appid}:{vercode}")
-        fdroidserver.build_inside_sudo.vmrunsudo(appid, vercode, app, build, virt_container_type, verbose=verbose)
+        fdroidserver.build_inside_sudo.vmrunsudo(
+            appid, vercode, app, build, virt_container_type, verbose=verbose,
+        )
 
         logging.info(f"-- fdroid fetchsrc {appid}:{vercode}")
         fdroidserver.fetchsrc.fetchsrc(appid, vercode)
@@ -54,19 +67,26 @@ def nextbuild(appid, vercode, virt_container_type, cpus=None, memory=None, verbo
         fdroidserver.push.vmpush(appid, vercode, virt_container_type, verbose)
 
         logging.info(f"-- fdroid vmprepare {appid}:{vercode}")
+        fdroidserver.vmprepare.vmprepare(appid, vercode, virt_container_type, verbose)
 
         logging.info("TODO: implement scanner")
 
         logging.info(f"-- fdroid vmbuild {appid}:{vercode}")
-        fdroidserver.vmbuild.vmbuild()
+        fdroidserver.vmbuild.vmbuild(
+            appid,
+            vercode,
+            virt_container_type=virt_container_type,
+            verbose=verbose,
+        )
 
         logging.info("TODO: implement scanner --binary")
 
         logging.info(f"-- fdroid pull {appid}:{vercode}")
         fdroidserver.pull.vmpull(appid, vercode, verbose)
     finally:
-        logging.info(f"-- fdroid destroy {appid}:{vercode}")
-        fdroidserver.destroy.destroy(appid, vercode, virt_container_type)
+        if not skip_destroy:
+            logging.info(f"-- fdroid destroy {appid}:{vercode}")
+            fdroidserver.destroy.destroy(appid, vercode, virt_container_type)
 
 
 def main():
@@ -91,19 +111,28 @@ def main():
         help="MB of RAM vagrand should allocate",
         default=None,
     )
+    parser.add_argument(
+        "--skip-destroy",
+        default=False,
+        action="store_true",
+        help="skip destroying vm/container after build finished/crashed",
+    )
 
     # fdroid args/opts boilerplate
     options = fdroidserver.common.parse_args(parser)
     fdroidserver.common.set_console_logging(options.verbose)
 
     try:
-        appid, vercode = fdroidserver.common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
+        appid, vercode = fdroidserver.common.split_pkg_arg(
+            options.__dict__['APPID:VERCODE']
+        )
         nextbuild(
             appid,
             vercode,
             fdroidserver.common.get_virt_container_type_opt(options),
             cpus=options.cpus,
             memory=options.memory,
+            skip_destroy=options.skip_destroy,
             verbose=options.verbose,
         )
     except Exception as e:
