@@ -30,11 +30,26 @@ from fdroidserver import _
 import fdroidserver.common
 
 
+def vmprepare(appid, vercode, virt_container_type='vagrant', verbose=False):
+    cmd = [
+        "/home/vagrant/fdroidserver/fdroid",
+        "build_local_prepare",
+        f"{appid}:{vercode}",
+    ]
+    if verbose:
+        cmd.append("--verbose")
+    fdroidserver.common.inside_exec(
+        appid,
+        vercode,
+        cmd,
+        virt_container_type=virt_container_type,
+        verbose=verbose,
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(
-        description=_(
-            "prepare a build inside a fdroid managed build vm/container"
-        ),
+        description=_("prepare a build inside a fdroid managed build vm/container"),
     )
     # fdroid args/opts boilerplate
     fdroidserver.common.setup_global_opts(parser)
@@ -50,18 +65,16 @@ def main():
     config  # silence pyflakes
 
     try:
-        appid, vercode = fdroidserver.common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
-        cmd = ["/home/vagrant/fdroidserver/fdroid", "build_local_prepare", f"{appid}:{vercode}"]
-        if options.verbose:
-            cmd.append("--verbose")
-        fdroidserver.common.inside_exec(
+        appid, vercode = fdroidserver.common.split_pkg_arg(
+            options.__dict__['APPID:VERCODE']
+        )
+        vmprepare(
             appid,
             vercode,
-            cmd,
-            virt_container_type=fdroidserver.common.get_virt_container_type_opt(options),
-            verbose=options.verbose,
+            fdroidserver.common.get_virt_container_type_opt(options),
+            options.verbose,
         )
-    except Exception as e: 
+    except Exception as e:
         if options.verbose:
             traceback.print_exc()
         else:
