@@ -5189,7 +5189,7 @@ def vagrant_exec(appid, vercode, command, verbose=False):
         ),
         cwd=vagrantfile.parent,
     )
-    if r.returncode != 0:
+    if r != 0:
         raise Exception(f"Error: vagrant subprocess failed [{r.returncode}] ('{' '.join(r.args)}')")
 
 
