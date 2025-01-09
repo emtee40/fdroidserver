@@ -28,9 +28,10 @@ import logging
 import tarfile
 import tempfile
 import traceback
+import subprocess
 from argparse import ArgumentParser
 
-from . import common, metadata
+from . import common, metadata, push
 
 
 def podman_pull(appid, vercode, path):
@@ -49,9 +50,24 @@ def podman_pull(appid, vercode, path):
 
 
 def vagrant_pull(appid, vercode, path):
+    vgrntfile = common.get_vagrantfile_path(appid, vercode)
     path_in_vm = os.path.join(common.BUILD_HOME, path)
-    # TODO: contine implementing ...
-    raise NotImplemented()
+
+    vgrntbin = push.get_vagrant_bin_path()
+    rsyncbin = push.get_rsync_bin_path()
+
+    with push.TmpVgrntSshConf(vgrntbin, vgrntfile.parent) as ssh_config_file:
+        cmd = [
+            rsyncbin,
+            '-av',
+            '-e',
+            f'ssh -F {ssh_config_file}',
+            f'default:{path_in_vm}',
+            './unsigned',
+        ]
+        subprocess.check_call(cmd)
+
+    # raise NotImplemented()
 
 
 def make_file_list(appid, vercode):
@@ -63,10 +79,9 @@ def make_file_list(appid, vercode):
     ]
 
 
-def vmpull(appid, vercode, verbose=False):
+def vmpull(appid, vercode, virt_container_type="vagrant", verbose=False):
     os.makedirs('unsigned', exist_ok=True)
     files = make_file_list(appid, vercode)
-    virt_container_type = common.get_virt_container_type()
     for f in files:
         if verbose:
             logging.info(f"""Pulling {f} from {appid}:{vercode}""")
@@ -91,7 +106,12 @@ def main():
 
     try:
         appid, vercode = common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
-        vmpull(appid, vercode, options.verbose)
+        vmpull(
+            appid,
+            vercode,
+            virt_container_type=common.get_virt_container_type_opt(options),
+            verbose=options.verbose,
+        )
     except Exception as e:
         if options.verbose:
             traceback.print_exc()

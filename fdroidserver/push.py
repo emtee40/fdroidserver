@@ -91,33 +91,56 @@ def podman_push(paths, appid, vercode, recursive, root):
         container.put_archive(common.BUILD_HOME, tf.read())
 
 
-def vagrant_push(paths, appid, vercode, recursive, root, verbose=False):
-    """Push files into a build specific vagrant VM."""
-    # check whether vagrant and scp are installed
-    vgrntbin = shutil.which("vagrant")
-    if vgrntbin is None:
-        raise Exception("'vagrant' not found, make sure it's installed")
-    rsyncbin = shutil.which("rsync")
-    if rsyncbin is None:
-        raise Exception("'rsync' not found, make sure it's installed")
+def get_vagrant_bin_path():
+    p = shutil.which("vagrant")
+    if p is None:
+        raise Exception(
+            "'vagrant' not found, make sure it's installed and added to your path"
+        )
+    return p
 
-    vagrantfile = common.get_vagrantfile_path(appid, vercode)
-    with tempfile.NamedTemporaryFile('wt', encoding="utf8") as tf:
-        tf.write(
+
+def get_rsync_bin_path():
+    p = shutil.which("rsync")
+    if p is None:
+        raise Exception(
+            "'rsync' not found, make sure it's installed and added to your path"
+        )
+    return p
+
+
+class TmpVgrntSshConf:
+    def __init__(self, vagrant_bin_path, vagrant_vm_dir):
+        self.vagrant_bin_path = vagrant_bin_path
+        self.vagrant_vm_dir = vagrant_vm_dir
+
+    def __enter__(self):
+        self.ssh_config_tf = tempfile.NamedTemporaryFile('wt', encoding="utf8")
+        self.ssh_config_tf.write(
             subprocess.check_output(
-                [vgrntbin, 'ssh-config'],
-                cwd=vagrantfile.parent,
+                [self.vagrant_bin_path, 'ssh-config'],
+                cwd=self.vagrant_vm_dir,
             ).decode('utf8')
         )
-        tf.flush()
-        ssh_config_file = tf.name
+        self.ssh_config_tf.flush()
+        return self.ssh_config_tf.name
 
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.ssh_config_tf.close()
+
+
+def vagrant_push(paths, appid, vercode, recursive, root, verbose=False):
+    """Push files into a build specific vagrant VM."""
+    vgrntbin = get_vagrant_bin_path()
+    rsyncbin = get_rsync_bin_path()
+
+    vagrantfile = common.get_vagrantfile_path(appid, vercode)
+    with TmpVgrntSshConf(vgrntbin, vagrantfile.parent) as ssh_config_file:
         vm_user = "root" if root else "vagrant"
         for path in paths:
             cmd = [
                 rsyncbin,
                 '-av',
-                '--progress',
                 '--relative',
                 '-e',
                 f'ssh -F {ssh_config_file}',
@@ -184,11 +207,11 @@ def make_file_list(appid, vercode):
             # srclib sourcecode
             files.append(srclib[2])
 
-    extlib_paths = [f"build/extlib/{l}" for l in build.extlibs]
+    extlib_paths = [f"build/extlib/{lib}" for lib in build.extlibs]
     missing_extlibs = [p for p in extlib_paths if not os.path.exists(p)]
     if any(missing_extlibs):
         raise Exception(
-            "error: requested missing extlibs: {}".format(l=" ".join(missing_extlibs))
+            "error: requested missing extlibs: {}".format(" ".join(missing_extlibs))
         )
     files.extend(extlib_paths)
 

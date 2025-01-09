@@ -82,7 +82,7 @@ def nextbuild(
         logging.info("TODO: implement scanner --binary")
 
         logging.info(f"-- fdroid pull {appid}:{vercode}")
-        fdroidserver.pull.vmpull(appid, vercode, verbose)
+        fdroidserver.pull.vmpull(appid, vercode, virt_container_type, verbose)
     finally:
         if not skip_destroy:
             logging.info(f"-- fdroid destroy {appid}:{vercode}")
