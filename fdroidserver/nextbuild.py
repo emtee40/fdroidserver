@@ -130,8 +130,8 @@ def main():
             appid,
             vercode,
             fdroidserver.common.get_virt_container_type_opt(options),
-            cpus=options.cpus,
-            memory=options.memory,
+            cpus=fdroidserver.common.get_virt_cpus_opt(options),
+            memory=fdroidserver.common.get_virt_memory_opt(options),
             skip_destroy=options.skip_destroy,
             verbose=options.verbose,
         )

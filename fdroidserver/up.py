@@ -185,8 +185,8 @@ def main():
             appid,
             vercode,
             common.get_virt_container_type_opt(options),
-            options.cpus,
-            options.memory,
+            common.get_virt_cpus_opt(options),
+            common.get_virt_memory_opt(options),
         )
     except Exception as e:
         if options.verbose:

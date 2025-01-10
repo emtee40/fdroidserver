@@ -5037,9 +5037,9 @@ def get_podman_client():
             del os.environ[k]
 
     xdg_runtime_dir = os.getenv('XDG_RUNTIME_DIR')
-    if not xdg_runtime_dir:    
+    if not xdg_runtime_dir:
         xdg_runtime_dir = f'/run/user/{os.getuid()}'
-        
+
     client = podman.PodmanClient(
         base_url=f"http+unix://{xdg_runtime_dir}/podman/podman.sock"
     )
@@ -5059,13 +5059,13 @@ def get_podman_container(appid, vercode):
     ret = None
     for c in client.containers.list(all=True):
         if c.name == container_name:
-            ret = c   
+            ret = c
             break
     client.close()
     if ret is None:
         raise BuildException(f'Container for {appid}:{vercode} not found!')
     if PODMAN_BUILDSERVER_IMAGE not in ret.image.tags:
-        raise BuildException(  
+        raise BuildException(
             f'Container for {appid}:{vercode} has wrong image: {ret.image}'
         )
     return ret
@@ -5138,6 +5138,26 @@ def setup_virt_container_type_opts(parser):
         action="store_true",
         help="overrides 'virt_container_type' setting to 'podman'",
     )
+
+
+def get_virt_cpus_opt(options):
+    """Read options/config and deduce number of requested cpus for build VM."""
+    if options.cpus:
+        return options.cpu
+    # no cpu count configured pick a calculate a reasonable default value
+    cpu_cnt = os.cpu_count()
+    if cpu_cnt < 8:
+        return max(1, int(0.5 * cpu_cnt))
+    # use a quater of available cpus if tere
+    return 2 + int(0.25 * cpu_cnt)
+
+
+def get_virt_memory_opt(options):
+    """Read VM memory size from options/config or return default."""
+    if options.memory:
+        return options.memory
+    # default to 6 GB of memory (minimum for fdroidclient in 2025)
+    return 6144
 
 
 def get_virt_container_type_opt(options):
