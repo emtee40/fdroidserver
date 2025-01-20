@@ -245,7 +245,7 @@ def make_tarball(app, build, tmp_dir):
     build_dir = fdroidserver.common.get_build_dir(app)
     # Build the source tarball right before we build the release...
     logging.info("Creating source tarball...")
-    tarname = fdroidserver.common.getsrcname(app, build)
+    tarname = fdroidserver.common.get_src_tarball_name(app.id, build.versionCode)
     tarball = tarfile.open(os.path.join(tmp_dir, tarname), "w:gz")
 
     def tarexc(t):
@@ -664,7 +664,7 @@ def validate_build_artifacts(app, build, src):
 
 
 def move_build_output(app, build, src, tmp_dir, output_dir="unsigned", notarball=False):
-    tarname = fdroidserver.common.getsrcname(app, build)
+    tarname = fdroidserver.common.get_src_tarball_name(app.id, build.versionCode)
 
     # Copy the unsigned APK to our destination directory for further
     # processing (by publish.py)...

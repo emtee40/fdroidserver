@@ -75,7 +75,7 @@ def make_file_list(appid, vercode):
     ext = common.get_output_extension(build)
     return [
         os.path.join('unsigned', common.get_release_filename(app, build, ext)),
-        os.path.join('unsigned', common.getsrcname(app, build)),
+        os.path.join('unsigned', common.get_src_tarball_name(app.id, build.versionCode)),
     ]
 
 
