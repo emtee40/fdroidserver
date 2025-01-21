@@ -145,12 +145,10 @@ def up(appid, vercode, virt_container_type, cpus=None, memory=None):
             raise BuildException(f'--memory is required for {virt_container_type}')
         run_vagrant(appid, vercode, cpus, memory)
     elif virt_container_type == 'podman':
-        # TODO: we might rather ignore these two values, or print a warning
-        # instead of crashing in this particular case
         if cpus is not None:
-            raise BuildException(f'--cpus is invalid for {virt_container_type}')
+            logging.info(f"ignoring config/arg cpus={cpus} not supported by '{virt_container_type}'")
         if memory is not None:
-            raise BuildException(f'--memory is invalid for {virt_container_type}')
+            logging.info(f"ignoring config/arg memory={memory} not supported by '{virt_container_type}'")
         run_podman(appid, vercode)
 
 
