@@ -843,7 +843,7 @@ def find_apksigner(config):
             continue
         try:
             version = LooseVersion(f)
-            if version > LooseVersion('33') and version < LooseVersion('34'):
+            if version >= LooseVersion('33') and version < LooseVersion('34'):
                 logging.warning(
                     _('apksigner in build-tools;{version} passes APKs with invalid v3 signatures, ignoring.').format(
                         version=version
