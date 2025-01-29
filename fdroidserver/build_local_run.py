@@ -46,36 +46,6 @@ def rlimit_check(apps_count=1):
         pass
 
 
-def install_ndk(build, config):
-    """Make sure the requested NDK version is or gets installed.
-
-    TODO: check if this should be moved to a script that runs before starting
-    the build. e.g. `build_local_prepare` or `build_local_sudo`
-
-    Parameters
-    ----------
-    build
-        Metadata build entry that's about the build and may contain the
-        requested NDK version
-    config
-        dictonariy holding config/default data from `./config.yml`
-    """
-    ndk_path = build.ndk_path()
-    if build.ndk or (build.buildjni and build.buildjni != ['no']):
-        if not ndk_path:
-            logging.warning("Android NDK version '%s' could not be found!" % build.ndk)
-            logging.warning("Configured versions:")
-            for k, v in config['ndk_paths'].items():
-                if k.endswith("_orig"):
-                    continue
-                logging.warning("  %s: %s" % (k, v))
-            fdroidserver.common.auto_install_ndk(build)
-        elif not os.path.isdir(ndk_path):
-            logging.critical("Android NDK '%s' is not a directory!" % ndk_path)
-            raise fdroidserver.exception.FDroidException()
-    return ndk_path
-
-
 def get_build_root_dir(app, build):
     if build.subdir:
         return os.path.join(fdroidserver.common.get_build_dir(app), build.subdir)
@@ -288,7 +258,7 @@ def execute_build_commands(app, build):
 
         if p.returncode != 0:
             raise fdroidserver.exception.BuildException(
-                "Error running build command for %s:%s" % (app.id, build.versionName),
+                f"Error running build command for {app.id}:{build.versionCode}",
                 p.output,
             )
 
@@ -330,8 +300,9 @@ def get_srclibpaths(app, build):
     return srclibpaths
 
 
-def execute_buildjni_commands(app, build, ndk_path):
+def execute_buildjni_commands(app, build):
     root_dir = get_build_root_dir(app, build)
+    ndk_path = build.ndk_path()
     if build.buildjni and build.buildjni != ['no']:
         logging.info("Building the native code")
         jni_components = build.buildjni
@@ -518,7 +489,9 @@ def collect_build_output(app, build, p, bindir):
                 break
 
         if src is None:
-            raise fdroidserver.exception.BuildException('Failed to find any output apks')
+            raise fdroidserver.exception.BuildException(
+                'Failed to find any output apks'
+            )
 
     elif omethod == 'ant':
         stdout_apk = '\n'.join(
@@ -533,7 +506,9 @@ def collect_build_output(app, build, p, bindir):
         globpath = os.path.join(root_dir, output_path)
         apks = glob.glob(globpath)
         if len(apks) > 1:
-            raise fdroidserver.exception.BuildException('Multiple apks match %s' % globpath, '\n'.join(apks))
+            raise fdroidserver.exception.BuildException(
+                'Multiple apks match %s' % globpath, '\n'.join(apks)
+            )
         if len(apks) < 1:
             raise fdroidserver.exception.BuildException('No apks match %s' % globpath)
         src = os.path.normpath(apks[0])
@@ -621,14 +596,20 @@ def get_metadata_from_apk(app, build, apkfile):
     native_code = fdroidserver.common.get_native_code(apkfile)
 
     if build.buildjni and build.buildjni != ['no'] and not native_code:
-        raise fdroidserver.exception.BuildException("Native code should have been built but none was packaged")
+        raise fdroidserver.exception.BuildException(
+            "Native code should have been built but none was packaged"
+        )
     if build.novcheck:
         versionCode = build.versionCode
         versionName = build.versionName
     if not versionCode or versionName is None:
-        raise fdroidserver.exception.BuildException("Could not find version information in build in output")
+        raise fdroidserver.exception.BuildException(
+            "Could not find version information in build in output"
+        )
     if not appid:
-        raise fdroidserver.exception.BuildException("Could not find package ID in output")
+        raise fdroidserver.exception.BuildException(
+            "Could not find package ID in output"
+        )
     if appid != app.id:
         raise fdroidserver.exception.BuildException(
             "Wrong package ID - build " + appid + " but expected " + app.id
@@ -648,7 +629,9 @@ def validate_build_artifacts(app, build, src):
     # code in our new APK match what we expect...
     logging.debug("Checking " + src)
     if not os.path.exists(src):
-        raise fdroidserver.exception.BuildException("Unsigned APK is not at expected location of " + src)
+        raise fdroidserver.exception.BuildException(
+            "Unsigned APK is not at expected location of " + src
+        )
 
     if fdroidserver.common.get_file_extension(src) == 'apk':
         vercode, version = get_metadata_from_apk(app, build, src)
@@ -712,11 +695,12 @@ def run_this_build(config, options, package_name, version_code):
     make_tarball(app, build, tmp_dir)
 
     # Run a build command if one is required...
+    if build.ndk:
+        fdroidserver.common.init_auto_install_ndk_paths(config)
     execute_build_commands(app, build)
 
     # Build native stuff if required...
-    ndk_path = install_ndk(build, config)  # TODO: move to prepare step?
-    execute_buildjni_commands(app, build, ndk_path)
+    execute_buildjni_commands(app, build)
 
     # Build the release...
     p, bindir = execute_build(app, build, config, gradletasks)
@@ -742,7 +726,8 @@ def main():
         )
     )
     parser.add_argument(
-        "APP_VERSION", help=_("app id and version code tuple (e.g. org.fdroid.fdroid:1019051)")
+        "APP_VERSION",
+        help=_("app id and version code tuple (e.g. org.fdroid.fdroid:1019051)"),
     )
 
     # fdroid args/opts boilerplate

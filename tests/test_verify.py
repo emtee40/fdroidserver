@@ -89,7 +89,7 @@ class VerifyTest(unittest.TestCase):
             json.dump(placeholder, fp)
         shutil.copy(self.apk_reports_json, self.tempdir.name)
         with open(self.apk_reports_json) as fp:
-            json.load(fp)
+            _ = json.load(fp)
         self.assertEqual(placeholder, verify.get_verified_json(f))
 
     @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')

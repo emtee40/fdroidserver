@@ -17,14 +17,9 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 
-import os
 import sys
-import json
-import shutil
-import logging
 import argparse
 import traceback
-import subprocess
 
 from fdroidserver import _
 import fdroidserver.common
@@ -70,7 +65,7 @@ def main():
             virt_container_type=fdroidserver.common.get_virt_container_type_opt(options),
             verbose=options.verbose,
         )
-    except Exception as e: 
+    except Exception as e:
         if options.verbose:
             traceback.print_exc()
         else:

@@ -4908,15 +4908,43 @@ def _install_ndk(ndk):
 
     sdk_path = config['sdk_path']
     sdkmanager.install(f'ndk;{ndk}', sdk_path)
+    # we've installed a new NDK so add it to known paths in config
+    init_auto_install_ndk_paths(config)
+
+
+def init_auto_install_ndk_paths(config):
+    """Scan file system for sdkmanager NDK installs."""
+    sdk_path = config['sdk_path']
+    known_ndk_versions = load_ndk_version_map()
     for found in glob.glob(f'{sdk_path}/ndk/*'):
-        version = get_ndk_version(found)
-        if 'ndk_paths' not in config:
-            config['ndk_paths'] = dict()
-        config['ndk_paths'][ndk] = found
-        config['ndk_paths'][version] = found
-        logging.info(
-            _('Set NDK {release} ({version}) up').format(release=ndk, version=version)
-        )
+        version = os.path.basename(found)
+        ndk = known_ndk_versions.get(version)
+        # only add ndks sdkmanager is aware of
+        if version:
+            if 'ndk_paths' not in config:
+                config['ndk_paths'] = dict()
+            config['ndk_paths'][ndk] = found
+            config['ndk_paths'][version] = found
+            logging.info(
+                _('Set NDK {release} ({version}) up').format(release=ndk, version=version)
+            )
+
+
+def load_ndk_version_map():
+    """Extract the ndk version mapping from sdk manager.
+
+    Returns
+    -------
+    dict:
+        key valye pairs mapping abreviated NDK version ids to their full
+        version numbers. (e.g. {'11.0.2655954': 'r11'})
+    """
+    import sdkmanager
+
+    # initalize package-level variable sdkmanager.SDK_REVISIONS if needed
+    if not hasattr(sdkmanager, 'NDK_REVISIONS') or not sdkmanager.NDK_REVISIONS:
+        sdkmanager.build_package_list()
+    return {y: x for x, y in sdkmanager.NDK_REVISIONS.items()}
 
 
 def calculate_archive_policy(app, default):

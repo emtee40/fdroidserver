@@ -17,7 +17,7 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 """
-subcommand for setting up srclibs
+Subcommand for setting up srclibs.
 
 The 'fdroid build' gitlab-ci job uses --on-server, which does not
 set up the srclibs.  This subcommand does the missing setup.

@@ -58,7 +58,7 @@ class Up_run_podman(UpTest):
         super().setUp()
 
     def test_no_existing(self, get_default_cachedir):
-        up.run_podman(APID, VERCODE)
+        up.run_podman(APPID, VERCODE)
 
     def test_existing(self, get_default_cachedir):
         up.run_podman(APPID, VERCODE)
