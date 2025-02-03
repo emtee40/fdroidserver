@@ -1567,10 +1567,13 @@ class vcs_git(vcs):
     def getref(self, revname='HEAD'):
         self.checkrepo()
         repo = git.Repo(self.local)
-        try:
-            return repo.commit(revname).hexsha
-        except git.BadName:
-            return None
+        if revname in repo.tags:
+            return repo.tag(revname).commit.hexsha
+        else:
+            try:
+                return repo.commit(revname).hexsha
+            except git.BadName:
+                return None
 
 
 class vcs_gitsvn(vcs):
