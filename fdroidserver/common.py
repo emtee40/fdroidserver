@@ -1509,7 +1509,12 @@ class vcs_git(vcs):
         # origin/HEAD is the HEAD of the remote, e.g. the "default branch" on
         # a github repo. Most of the time this is the same as origin/master.
         rev = rev or 'origin/HEAD'
-        p = FDroidPopen(['git', 'checkout', '-f', rev], cwd=self.local, output=False)
+        if re.fullmatch(r"^[0-9a-fA-F]{40}$", rev):
+            p = FDroidPopen(['git', 'checkout', '-f', rev], cwd=self.local, output=False)
+        else:
+            p = FDroidPopen(['git', 'checkout', '-f', f"refs/tags{rev}"], cwd=self.local, output=False)
+            if p.returncode != 0:
+                p = FDroidPopen(['git', 'checkout', '-f', rev], cwd=self.local, output=False)
         if p.returncode != 0:
             raise VCSException(_("Git checkout of '%s' failed") % rev, p.output)
         # Get rid of any uncontrolled files left behind
