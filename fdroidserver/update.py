@@ -1835,7 +1835,6 @@ def scan_apk_androguard(apk, apkfile):
         xmlns = '{}'
 
     vcstr = androidmanifest_xml.get(xmlns + 'versionCode')
-
     if vcstr.startswith('0x'):
         apk['versionCode'] = int(vcstr, 16)
     else:
@@ -1845,6 +1844,16 @@ def scan_apk_androguard(apk, apkfile):
     manifest['versionName'] = common.ensure_final_value(
         apk['packageName'], arsc, androidmanifest_xml.get(xmlns + 'versionName')
     )
+
+    split = androidmanifest_xml.get("split")
+    if split:
+        manifest['split'] = split
+    splitTypes = androidmanifest_xml.get(xmlns + "splitTypes")
+    if splitTypes:
+        manifest['splitTypes'] = splitTypes
+    requiredSplitTypes = androidmanifest_xml.get(xmlns + "requiredSplitTypes")
+    if requiredSplitTypes:
+        manifest['requiredSplitTypes'] = requiredSplitTypes
 
     minSdkVersion = _sanitize_sdk_version(apkobject.get_min_sdk_version())
     if minSdkVersion is not None:
