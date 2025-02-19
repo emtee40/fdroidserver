@@ -2813,14 +2813,21 @@ def _androguard_logging_level(level=logging.ERROR):
 
 
 def get_androguard_APK(apkfile, skip_analysis=False):
+    """Get an APK instance from a path or a file-like object."""
     try:
         # these were moved in androguard 4.0
         from androguard.core.apk import APK
     except ImportError:
         from androguard.core.bytecodes.apk import APK
     _androguard_logging_level()
+    if hasattr(apkfile, 'seek') and hasattr(apkfile, 'read'):  # is a file-like object?
+        apkfile.seek(0)
+        apkfile = apkfile.read()
+        raw = True
+    else:
+        raw = False
 
-    return APK(apkfile, skip_analysis=skip_analysis)
+    return APK(apkfile, raw, skip_analysis=skip_analysis)
 
 
 def ensure_final_value(packageName, arsc, value):
@@ -3431,6 +3438,12 @@ def get_first_signer_certificate(apkpath):
     return cert_encoded
 
 
+def get_apk_signer(apk_path):
+    """Return the complete description of the signer, including multiple keys."""
+    # TODO implement to get all the signers.
+    return {"sha256": [apk_signer_fingerprint(apk_path)]}
+
+
 def apk_signer_fingerprint(apk_path):
     """Get SHA-256 fingerprint string for the first signer from given APK.
 
@@ -3447,6 +3460,7 @@ def apk_signer_fingerprint(apk_path):
     cert_encoded = get_first_signer_certificate(apk_path)
     if not cert_encoded:
         return None
+    # TODO refactor to return {"signer": [sha256]}
     return signer_fingerprint(cert_encoded)
 
 

@@ -2179,6 +2179,41 @@ class UpdateTest(unittest.TestCase):
             index['repo'][CATEGORIES_CONFIG_NAME],
         )
 
+    def test_scan_repo_for_xapks_no_cache(self):
+        self.maxDiff = None
+
+        apkcache = mock.MagicMock()
+        # repodir = "repo" TODO use the actual dir
+        repodir = 'files'
+        package_added_cache = mock.MagicMock()
+
+        xapks, checkchanged = fdroidserver.update.scan_repo_for_xapks(
+            apkcache, repodir, package_added_cache
+        )
+
+        self.assertEqual(checkchanged, True)
+        self.assertEqual(len(xapks), 2)
+        package_names_in_xapks = [x['packageName'] for x in xapks]
+        self.assertTrue('abc' in package_names_in_xapks)
+        self.assertTrue('xyz' in package_names_in_xapks)
+
+        apkcache_setter_package_name = [
+            x.args[1]['packageName'] for x in apkcache.__setitem__.mock_calls
+        ]
+        self.assertTrue('abc' in apkcache_setter_package_name)
+        self.assertTrue('xyz' in apkcache_setter_package_name)
+        self.assertEqual(apkcache.__setitem__.call_count, 2)
+
+        package_added_cache.get.call_count = 2
+        self.assertTrue(
+            unittest.mock.call('repo/abc.Def_123.xapk')
+            in package_added_cache.get.mock_calls
+        )
+        self.assertTrue(
+            unittest.mock.call('repo/xyz.XXX_123.xapk')
+            in package_added_cache.get.mock_calls
+        )
+
 
 class TestParseIpa(unittest.TestCase):
     def test_parse_ipa(self):

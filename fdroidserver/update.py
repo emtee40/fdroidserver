@@ -681,7 +681,6 @@ def parse_ipa(ipa_path, file_size, sha256):
                         if ipap in plist:
                             ipa["ipa_permissions"][ipap] = str(plist[ipap])
             if info.filename.endswith("/embedded.mobileprovision"):
-                print("parsing", info.filename)
                 with ipa_zip.open(info) as mopro_file:
                     mopro_content_info = asn1crypto.cms.ContentInfo.load(
                         mopro_file.read()
@@ -703,6 +702,8 @@ def parse_ipa(ipa_path, file_size, sha256):
 
 def scan_repo_for_ipas(apkcache, repodir, package_added_cache):
     """Scan for IPA files in a given repo directory.
+
+    Parse all files that end with ".ipa" as the Apple IPA file format.
 
     Parameters
     ----------
@@ -742,6 +743,186 @@ def scan_repo_for_ipas(apkcache, repodir, package_added_cache):
         ipas.append(ipa)
 
     return ipas, cachechanged
+
+
+def parse_xapk(xapk_path, file_size, sha256):
+    """Parse an XAPK package.
+
+    Since the embedded signed APKs are the source of truth, this
+    checks all things that claim to be an embedded APK, either by
+    having a file name that ends with ".apk" or by being declared in
+    the XAPK manifest.  This is to avoid malicious games where files
+    without .apk at the end might be declared in the manifest, or
+    files that do end in .apk are not declared in the manifest.
+
+    https://openxapkfile.net/manifest.html
+    https://openxapkfile.net/structure.html
+
+    """
+
+    def _manifest_merge(m1, m2):
+        for k, v in m2.items():
+            if not v:
+                continue
+            if k in m1:
+                if isinstance(v, str) or isinstance(v, dict):
+                    if v != m1[k]:
+                        logging.warning(
+                            _(
+                                '{key} has mismatched values in split APKs ("{v1}" != "{v2}")!'
+                            ).format(key=k, v1=v, v2=m1[k])
+                        )
+                else:
+                    m1[k] = list(set(v + m1[k]))
+            else:
+                m1[k] = v
+
+    # TODO implement apkcache
+    xapk = {
+        "file": {
+            'name': os.path.basename(xapk_path),
+            'sha256': sha256,
+            'size': file_size,
+        }
+    }
+    ipfsCIDv1 = common.calculate_IPFS_cid(xapk_path)
+    if ipfsCIDv1:
+        xapk['ipfsCIDv1'] = ipfsCIDv1
+
+    with zipfile.ZipFile(xapk_path) as zf:
+        with zf.open('manifest.json') as json_file:
+            manifest_json = json.load(json_file)
+        # TODO generalize this for APKS and APKM, the only difference is the manifest files
+
+        # fields required by the client:
+        # https://gitlab.com/fdroid/fdroidclient/-/blob/ef8f18abb5e4433d5f6225f046c33930d2ef5189/libs/index/src/commonMain/kotlin/org/fdroid/index/v2/PackageV2.kt#L144
+        xapk['manifest'] = {
+            'packageName': manifest_json['package_name'],
+            'versionCode': int(manifest_json['version_code']),
+            'versionName': manifest_json['version_name'],
+        }
+
+        # TODO fields required by internal processing not yet refactored to index-v2
+        xapk['packageName'] = xapk['manifest']['packageName']
+        xapk['versionCode'] = xapk['manifest']['versionCode']
+
+        split_apks = set([d['file'] for d in manifest_json['split_apks']])
+        for f in zf.namelist():
+            if f.endswith('.apk'):
+                split_apks.add(f)
+        for f in split_apks:
+            with zf.open(f) as fp:
+                tmpdict = dict()
+                scan_apk_androguard(tmpdict, fp)
+                for k, v in tmpdict.items():
+                    if k in ('packageName', 'versionCode') and v != xapk['manifest'][k]:
+                        raise BuildException(
+                            _(
+                                'Split APK {apk} in {path} has mismatched {key}!'
+                            ).format(apk=f, path=xapk_path, key=k)
+                        )
+                    if not v:
+                        logging.debug(f'skipping {k} in {f}')
+                        continue
+                    if k == 'name':
+                        xapk[k] = v
+                    elif k == 'manifest':
+                        if v.get('split'):
+                            # ignore this stuff in split APKs
+                            del v['split']
+                            if 'splitTypes' in v:
+                                del v['splitTypes']
+                            if 'usesPermission' in v:
+                                del v['usesPermission']
+                            if 'usesSdk' in v:
+                                del v['usesSdk']
+                        _manifest_merge(xapk['manifest'], v)
+                    elif k in xapk:
+                        if v != xapk[k]:
+                            logging.warning(
+                                _(
+                                    '{key} has mismatched values in split APKs ("{v1}" != "{v2}")!'
+                                ).format(key=k, v1=v, v2=xapk['manifest'][k])
+                            )
+                    else:
+                        xapk['manifest'][k] = v
+                signer = common.get_apk_signer(fp)
+                if not xapk['manifest'].get('signer'):
+                    xapk['manifest']['signer'] = signer
+                if not signer or signer != xapk['manifest']['signer']:
+                    raise BuildException(
+                        _(
+                            'Split APK {apk} in {path} has mismatched signer!'
+                        ).format(apk=f, path=xapk_path)
+                    )
+
+    if 'name' not in xapk and manifest_json.get('name'):
+        xapk['name'] = manifest_json['name']
+
+    if not xapk['manifest'].get('signer'):
+        raise BuildException(_('Failed to get APK signing key fingerprint'))
+
+    # TODO parse these from the APKs in the loop above.
+    minSdkVersion = manifest_json.get('min_sdk_version')
+    targetSdkVersion = manifest_json.get('target_sdk_version')
+    maxSdkVersion = manifest_json.get('max_sdk_version')
+    if targetSdkVersion or minSdkVersion or maxSdkVersion:
+        usesSdk = dict()
+        if minSdkVersion:
+            usesSdk['minSdkVersion'] = int(minSdkVersion)
+        if targetSdkVersion:
+            usesSdk['targetSdkVersion'] = int(targetSdkVersion)
+        if maxSdkVersion:
+            usesSdk['maxSdkVersion'] = int(maxSdkVersion)
+        xapk['manifest']['usesSdk'] = usesSdk
+
+    return xapk
+
+
+def scan_repo_for_xapks(apkcache, repodir, package_added_cache):
+    """Scan for XAPK files in a given repo directory.
+
+    Parse all files that end with ".xapk" as the XAPK file format.
+
+    Parameters
+    ----------
+    apkcache
+      cache dictionary containting cached file infos from previous runs
+    repodir
+      repo directory to scan
+    package_added_cache
+      list of all known files, as per metadata.read_metadata
+
+    Returns
+    -------
+    xapks
+      list of file infos for xapk files in ./repo folder
+    cachechanged
+      true if new xapk files were found and added to `apkcache`
+    """
+    cachechanged = False
+    xapks = []
+    for xapk_path in glob.glob(os.path.join(repodir, '*.xapk')):
+        xapk_name = os.path.basename(xapk_path)
+
+        file_size = os.stat(xapk_path).st_size
+        if file_size == 0:
+            raise FDroidException(_('{path} is zero size!').format(path=xapk_path))
+
+        # TODO figure out sha256 handling here, shouldn't this be e-tag?
+        sha256 = common.sha256sum(xapk_path)
+        xapk = apkcache.get(xapk_name, {})
+
+        if xapk.get('file', {}).get('sha256') != sha256:
+            xapk = fdroidserver.update.parse_xapk(xapk_path, file_size, sha256)
+            apkcache[xapk_name] = xapk
+            cachechanged = True
+
+        xapk['added'] = package_added_cache.get(xapk_path)
+
+        xapks.append(xapk)
+
+    return xapks, cachechanged
 
 
 def translate_per_build_anti_features(apps, apks):
@@ -1526,7 +1707,7 @@ def insert_localized_ios_app_metadata(apps_with_packages):
 
 
 def scan_repo_files(apkcache, repodir, package_added_cache, use_date_from_file=False):
-    """Scan a repo for all files with an extension except APK/OBB/IPA.
+    """Scan a repo for all files with an extension except APK/OBB/IPA/XAPK.
 
     This allows putting all kinds of files into repostories. E.g. Media Files,
     Zip archives, ...
@@ -1547,7 +1728,7 @@ def scan_repo_files(apkcache, repodir, package_added_cache, use_date_from_file=F
     for name in os.listdir(repodir):
         # skip files based on file extensions, that are handled elsewhere
         file_extension = common.get_file_extension(name)
-        if file_extension in ('apk', 'obb', 'ipa'):
+        if file_extension in ('apk', 'obb', 'ipa', 'xapk'):
             continue
 
         # skip source tarballs generated by fdroidserver
@@ -2098,6 +2279,8 @@ def process_apks(
     apkcache, repodir, package_added_cache, use_date_from_apk=False, apps=None
 ):
     """Process the apks in the given repo directory.
+
+    Parse all files that end with ".apk" as the Android APK file format.
 
     This also extracts the icons.
 
@@ -2741,6 +2924,10 @@ def main():
     files, fcachechanged = scan_repo_files(apkcache, repodirs[0], package_added_cache)
     cachechanged = cachechanged or fcachechanged
     apks += files
+
+    xapks, xcachechanged = scan_repo_for_xapks(apkcache, repodirs[0], package_added_cache)
+    cachechanged = cachechanged or xcachechanged
+    apks += xapks
 
     ipas, icachechanged = scan_repo_for_ipas(apkcache, repodirs[0], package_added_cache)
     cachechanged = cachechanged or icachechanged
