@@ -37,7 +37,7 @@ import yaml
 import copy
 import asn1crypto.cms
 import defusedxml.ElementTree as ElementTree
-from datetime import datetime
+from datetime import datetime, timezone
 from argparse import ArgumentParser
 from pathlib import Path
 
@@ -369,13 +369,6 @@ def get_cache_file():
     return os.path.join('tmp', 'apkcache.json')
 
 
-def get_cache_mtime():
-    apkcachefile = get_cache_file()
-    if os.path.exists(apkcachefile):
-        return os.stat(apkcachefile).st_mtime
-    return 0
-
-
 def get_cache():
     """Get the cached dict of the APK index.
 
@@ -388,6 +381,12 @@ def get_cache():
     the 'allow_disabled_algorithms' config/option is different.  In
     those cases, there is no easy way to know what has changed from
     the cache, so just rerun the whole thing.
+
+    The cached data that ends up in the index file has the same data
+    structure as index-v2.  The data in the cache that is only used
+    internally has Pythonic data structures.  For example, lastUpdated
+    is time in epoch millis. cache_timestamp is epoch seconds as a
+    float.
 
     Returns
     -------
@@ -408,13 +407,6 @@ def get_cache():
     apkcache["METADATA_VERSION"] = METADATA_VERSION
     apkcache['allow_disabled_algorithms'] = ada
 
-    for k, v in apkcache.items():
-        if not isinstance(v, dict):
-            continue
-        if 'antiFeatures' in v:
-            if not isinstance(v['antiFeatures'], dict):
-                v['antiFeatures'] = {k: {} for k in sorted(v['antiFeatures'])}
-
     return apkcache
 
 
@@ -429,11 +421,16 @@ def write_cache(apkcache):
     cache_path = os.path.dirname(apkcachefile)
     if not os.path.exists(cache_path):
         os.makedirs(cache_path)
-    for k, v in apkcache.items():
-        if isinstance(k, bytes):
-            print('BYTES: ' + str(k) + ' ' + str(v))
+    apkcache['cache_timestamp'] = datetime.now(timezone.utc).timestamp()
     with open(apkcachefile, 'w') as fp:
         json.dump(apkcache, fp, cls=Encoder, indent=2)
+
+
+def is_file_cached(f, version, apkcache):
+    """Check in the cache whether the package has been processed."""
+    stat = os.stat(f)
+    cache_timestamp = apkcache.get('cache_timestamp', 0)
+    return version['file']['size'] == stat.st_size and stat.st_mtime < cache_timestamp
 
 
 def get_icon_bytes(apkzip, iconsrc):
@@ -1941,7 +1938,7 @@ def scan_apk_androguard(apk, apkfile):
 
 
 def process_apk(apkcache, apkfilename, repodir, package_added_cache, use_date_from_apk=False,
-                allow_disabled_algorithms=False, archive_bad_sig=False, apps=None, cache_timestamp=0):
+                allow_disabled_algorithms=False, archive_bad_sig=False, apps=None):
     """Process the apk with the given filename in the given repo directory.
 
     This also extracts the icons.
@@ -1963,8 +1960,6 @@ def process_apk(apkcache, apkfilename, repodir, package_added_cache, use_date_fr
       disabled algorithms in the signature (e.g. MD5)
     archive_bad_sig
       move APKs with a bad signature to the archive
-    cache_timestamp
-      the timestamp of the cache file
 
     Returns
     -------
@@ -1979,6 +1974,7 @@ def process_apk(apkcache, apkfilename, repodir, package_added_cache, use_date_fr
     if apkfilename in apkcache:
         apk = apkcache[apkfilename]
         stat = os.stat(apkfile)
+        cache_timestamp = apkcache.get('cache_timestamp', 0)
         if apk['file']['size'] == stat.st_size and stat.st_mtime < cache_timestamp:
             logging.debug(_("Reading {apkfilename} from cache")
                           .format(apkfilename=apkfilename))
@@ -2089,7 +2085,9 @@ def process_apk(apkcache, apkfilename, repodir, package_added_cache, use_date_fr
     return False, apk, cachechanged
 
 
-def process_apks(apkcache, repodir, package_added_cache, use_date_from_apk=False, apps=None, cache_timestamp=0):
+def process_apks(
+    apkcache, repodir, package_added_cache, use_date_from_apk=False, apps=None
+):
     """Process the apks in the given repo directory.
 
     This also extracts the icons.
@@ -2104,8 +2102,6 @@ def process_apks(apkcache, repodir, package_added_cache, use_date_from_apk=False
       list of all known files, as per metadata.read_metadata
     use_date_from_apk
       use date from APK (instead of current date) for newly added APKs
-    cache_timestamp
-      the timestamp of the cache file
 
     Returns
     -------
@@ -2124,10 +2120,18 @@ def process_apks(apkcache, repodir, package_added_cache, use_date_from_apk=False
 
     apks = []
     for apkfile in sorted(glob.glob(os.path.join(repodir, '*.apk'))):
-        apkfilename = apkfile[len(repodir) + 1:]
+        apkfilename = apkfile[len(repodir) + 1 :]
         ada = disabled_algorithms_allowed()
-        (skip, apk, cachethis) = process_apk(apkcache, apkfilename, repodir, package_added_cache,
-                                             use_date_from_apk, ada, True, apps, cache_timestamp)
+        (skip, apk, cachethis) = process_apk(
+            apkcache,
+            apkfilename,
+            repodir,
+            package_added_cache,
+            use_date_from_apk,
+            ada,
+            True,
+            apps,
+        )
         if skip:
             continue
         apks.append(apk)
@@ -2721,7 +2725,6 @@ def main():
 
     # Get APK cache
     apkcache = get_cache()
-    cache_timestamp = get_cache_mtime()
 
     # Delete builds for disabled apps
     output_status_stage(status_output, 'delete_disabled_builds')
@@ -2730,7 +2733,7 @@ def main():
     # Scan all apks in the main repo
     output_status_stage(status_output, 'process_apks')
     apks, cachechanged = process_apks(apkcache, repodirs[0], package_added_cache,
-                                      options.use_date_from_apk, apps, cache_timestamp)
+                                      options.use_date_from_apk, apps)
 
     output_status_stage(status_output, 'scan_repo_files')
     files, fcachechanged = scan_repo_files(apkcache, repodirs[0], package_added_cache)
@@ -2815,8 +2818,9 @@ def main():
 
     # Scan the archive repo for apks as well
     if len(repodirs) > 1:
-        archapks, cc = process_apks(apkcache, repodirs[1], package_added_cache,
-                                    options.use_date_from_apk, apps, cache_timestamp)
+        archapks, cc = process_apks(
+            apkcache, repodirs[1], package_added_cache, options.use_date_from_apk, apps
+        )
         if cc:
             cachechanged = True
     else:
