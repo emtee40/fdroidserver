@@ -201,6 +201,7 @@ class ScannerTest(unittest.TestCase):
             'sqlcipher.aar',
             'static.a',
             'src/test/resources/classes.dex',
+            'binary',
         ]
         remove = ['gradle-wrapper.jar', 'gradlew', 'gradlew.bat']
         os.makedirs('src/test/resources', exist_ok=True)
@@ -222,6 +223,7 @@ class ScannerTest(unittest.TestCase):
                 b'a\x00\x00\na\x01\xfc\xccJ%\x00\x00\x00\x19tEXtSoftware'
             )
         os.chmod('snippet.png', 0o755)  # nosec B103
+        os.chmod('binary', 0o100)  # nosec B103
 
         # run scanner as if from `fdroid build`
         os.chdir(self.testdir)
@@ -229,7 +231,7 @@ class ScannerTest(unittest.TestCase):
         count = fdroidserver.scanner.scan_source(
             build_dir, json_per_build=json_per_build
         )
-        self.assertEqual(6, count, 'there should be this many errors')
+        self.assertEqual(7, count, 'there should be this many errors')
         os.chdir(build_dir)
 
         for f in keep + binaries:
