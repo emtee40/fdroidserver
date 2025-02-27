@@ -29,7 +29,7 @@ from fdroidserver import _
 import fdroidserver.common
 
 
-def send_to_buildbot(package_name, version_code, verbose=False):
+def send_to_buildbot(package_name, version_code, count=None, verbose=False):
     git_revision = str(
         subprocess.check_output(["git", "-C", ".", "describe", "--always"]),
         encoding="utf=8",
@@ -47,8 +47,11 @@ def send_to_buildbot(package_name, version_code, verbose=False):
         "--project={}".format(package_name),
         "--property=versionCode:{}".format(version_code),
         "--property=packageName:{}".format(package_name),
-        "metadata/{}.yml".format(package_name),
     ]
+    if count:
+        cmd.append("--property=buildCycleSize:{}".format(count))
+    cmd.append("metadata/{}.yml".format(package_name))
+
     logging.info(f"sending buildbot build request for {package_name}:{version_code}")
     logging.debug("'%s'", ' '.join(cmd))
     r = subprocess.run(
@@ -99,22 +102,25 @@ def main():
         )
         sys.exit(1)
 
-    for appver in options.__dict__['APPID:VERCODE']:
-        package_name, version_code = fdroidserver.common.split_pkg_arg(appver)
-        # app, build = fdroidserver.metadata.read_build_metadata(package_name, version_code)
-
-        send_to_buildbot(
-            package_name,
-            version_code,
-            verbose=options.verbose,
-        )
-
     if options.stdin:
         json_input = json.loads(sys.stdin.read())
+        count = len(json_input)
         for appver in json_input:
             send_to_buildbot(
                 appver["applicationId"],
                 appver["versionCode"],
+                count=count,
+                verbose=options.verbose,
+            )
+    else:
+        count = len(options.__dict__['APPID:VERCODE'])
+        for appver in options.__dict__['APPID:VERCODE']:
+            package_name, version_code = fdroidserver.common.split_pkg_arg(appver)
+            # app, build = fdroidserver.metadata.read_build_metadata(package_name, version_code)
+            send_to_buildbot(
+                package_name,
+                version_code,
+                count=count,
                 verbose=options.verbose,
             )
 
