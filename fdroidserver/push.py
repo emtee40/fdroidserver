@@ -26,7 +26,6 @@ Since this is an internal command, the strings are not localized.
 import os
 import sys
 import shutil
-import tarfile
 import tempfile
 import traceback
 import subprocess
@@ -34,61 +33,16 @@ from argparse import ArgumentParser
 from pathlib import Path
 
 from . import common, metadata
-from .exception import BuildException
 
 
-def podman_push(paths, appid, vercode, recursive, root):
-    """Push relative paths into the podman container using the tar method.
-
-    This builds up a tar file from the supplied paths to send into
-    container via put_archive(). This assumes it is running in the
-    base of fdroiddata and it will push into common.BUILD_HOME in the
-    container.
-
-    This is a version of podman.api.create_tar() that builds up via
-    adding paths rather than giving a base dir and an exclude list.
-
-    """
-
-    def _tar_perms_filter(tarinfo):
-        """Force perms to something safe."""
-        if '__pycache__' in tarinfo.name:
-            return
-
-        if root:
-            tarinfo.uid = tarinfo.gid = 0
-            tarinfo.uname = tarinfo.gname = 'root'
-        else:
-            tarinfo.uid = tarinfo.gid = 1000
-            tarinfo.uname = tarinfo.gname = 'vagrant'
-
-        if tarinfo.isdir():
-            tarinfo.mode = 0o0755
-        elif tarinfo.isfile():
-            if tarinfo.mode & 0o111:
-                tarinfo.mode = 0o0755
-            else:
-                tarinfo.mode = 0o0644
-        elif not tarinfo.issym():  # symlinks shouldn't need perms set
-            raise BuildException(f'{tarinfo.name} is not a file or directory!')
-        return tarinfo
-
-    if isinstance(paths, Path):
-        paths = [str(paths)]
-    if isinstance(paths, str):
-        paths = [paths]
-
-    container = common.get_podman_container(appid, vercode)
-    with tempfile.TemporaryFile() as tf:
-        with tarfile.TarFile(fileobj=tf, mode='w') as tar:
-            for f in paths:
-                if Path(f).is_absolute():
-                    raise BuildException(f'{f} must be relative to {Path.cwd()}')
-                # throw ValueError on bad path
-                f = (Path.cwd() / f).resolve().relative_to(Path.cwd())
-                tar.add(f, recursive=recursive, filter=_tar_perms_filter)
-        tf.seek(0)
-        container.put_archive(common.BUILD_HOME, tf.read())
+def podman_push(paths, appid, vercode, root):
+    container_name = common.get_container_name(appid, vercode)
+    for path in paths:
+        common.podman_cp(
+            container_name, path, f'{container_name}:{common.BUILD_HOME}/{path}'
+        )
+        user = 'root' if root else 'vagrant'
+        common.podman_chown(container_name, user, user, f'{common.BUILD_HOME}/{path}')
 
 
 def get_vagrant_bin_path():
@@ -173,7 +127,7 @@ def push_wrapper(
     if virt_container_type == 'vagrant':
         vagrant_push(paths, appid, vercode, recursive, root)
     elif virt_container_type == 'podman':
-        podman_push(paths, appid, vercode, recursive, root)
+        podman_push(paths, appid, vercode, root)
 
     # fix permissions of pushed files
     common.inside_exec(
@@ -218,16 +172,28 @@ def make_file_list(appid, vercode):
     return files
 
 
-def vmpush(appid, vercode, virt_container_type="vagrant", verbose=False):
-    if virt_container_type == "podman":
+def create_dirs(appid, vercode, virt_container_type, verbose=False):
+    dirs = ['build', 'build/extlib', 'build/srclib', 'metadata', 'fdroidserver']
+    if virt_container_type == 'vagrant':
         push_wrapper(
-            ['build', 'build/extlib', 'build/srclib'],
+            dirs,
             appid,
             vercode,
             virt_container_type,
             recursive=False,
             verbose=verbose,
         )
+    elif virt_container_type == 'podman':
+        container_name = common.get_container_name(appid, vercode)
+        for dir_name in dirs:
+            p = f'{common.BUILD_HOME}/{dir_name}'
+            common.podman_mkdir(container_name, p)
+            common.podman_chown(container_name, 'vagrant', 'vagrant', p)
+
+
+def vmpush(appid, vercode, virt_container_type="vagrant", verbose=False):
+    create_dirs(appid, vercode, virt_container_type, verbose)
+
     push_wrapper(
         make_file_list(appid, vercode),
         appid,

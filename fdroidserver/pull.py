@@ -25,28 +25,11 @@ Since this is an internal command, the strings are not localized.
 import os
 import sys
 import logging
-import tarfile
-import tempfile
 import traceback
 import subprocess
 from argparse import ArgumentParser
 
 from . import common, metadata, push
-
-
-def podman_pull(appid, vercode, path):
-    path_in_container = os.path.join(common.BUILD_HOME, path)
-    container = common.get_podman_container(appid, vercode)
-    stream, stat = container.get_archive(path_in_container)
-    if not stat['linkTarget'].endswith(path) or stat['name'] != os.path.basename(path):
-        logging.warning(f'{path} not found!')
-        return
-    with tempfile.NamedTemporaryFile(prefix=".fdroidserver_pull_", suffix=".tar") as tf:
-        for i in stream:
-            tf.write(i)
-        tf.seek(0)
-        with tarfile.TarFile(fileobj=tf, mode='r') as tar:
-            tar.extract(stat['name'], 'unsigned', set_attrs=False)
 
 
 def vagrant_pull(appid, vercode, path):
@@ -75,7 +58,9 @@ def make_file_list(appid, vercode):
     ext = common.get_output_extension(build)
     return [
         os.path.join('unsigned', common.get_release_filename(app, build, ext)),
-        os.path.join('unsigned', common.get_src_tarball_name(app.id, build.versionCode)),
+        os.path.join(
+            'unsigned', common.get_src_tarball_name(app.id, build.versionCode)
+        ),
     ]
 
 
@@ -88,7 +73,10 @@ def vmpull(appid, vercode, virt_container_type="vagrant", verbose=False):
         if virt_container_type == 'vagrant':
             vagrant_pull(appid, vercode, f)
         elif virt_container_type == 'podman':
-            podman_pull(appid, vercode, f)
+            container_name = common.get_container_name(appid, vercode)
+            common.podman_cp(
+                container_name, f'{container_name}:{common.BUILD_HOME}/{f}', f
+            )
 
 
 def main():

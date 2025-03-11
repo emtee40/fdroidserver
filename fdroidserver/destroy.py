@@ -37,19 +37,13 @@ from . import common
 # What do `podman rm` and `vagrant destroy` do?
 
 
-def podman_rm(appid, vercode):
-    pod_name = common.get_pod_name(appid, vercode)
-    for p in common.get_podman_client().pods.list():
-        if p.name == pod_name:
-            logging.debug(f'Removing {pod_name}.')
-            p.remove(force=True)
-
-
 def destroy(appid, vercode, virt_container_type):
     if virt_container_type == 'vagrant':
         common.vagrant_destroy(appid, vercode)
     elif virt_container_type == 'podman':
-        podman_rm(appid, vercode)
+        container_name = common.get_container_name(appid, vercode)
+        logging.debug(f'Removing {container_name}.')
+        common.podman_container_remove(container_name)
 
 
 def main():

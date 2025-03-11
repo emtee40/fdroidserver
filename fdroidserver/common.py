@@ -5041,56 +5041,41 @@ FDROIDORG_FINGERPRINT = (
 )
 
 
-def get_podman_client():
-    """Return an instance of podman-py to work with Podman.
-
-    podman-py uses XDG_RUNTIME_DIR to find the podman socket, but
-    headless servers do not set it.
-    https://github.com/containers/podman-py/blob/d4668d51ec2124240281a66a7736371ef7b001ff/podman/client.py#L73C1-L73C59
-    https://github.com/containers/podman-py/blob/d4668d51ec2124240281a66a7736371ef7b001ff/podman/api/path_utils.py#L12
-
-    """
-    import podman
-
-    # delete proxy env vars
-    # https://github.com/containers/podman-py/issues/390
-    for k in os.environ:
-        if 'proxy' in k.lower():
-            del os.environ[k]
-
-    xdg_runtime_dir = os.getenv('XDG_RUNTIME_DIR')
-    if not xdg_runtime_dir:
-        xdg_runtime_dir = f'/run/user/{os.getuid()}'
-
-    client = podman.PodmanClient(
-        base_url=f"http+unix://{xdg_runtime_dir}/podman/podman.sock"
-    )
-    if not client.ping():
-        logging.error(f'No Podman service found at {client.base_url}!')
-        sys.exit(1)
-    return client
-
-
 PODMAN_BUILDSERVER_IMAGE = 'registry.gitlab.com/fdroid/fdroidserver:buildserver'
 
 
-def get_podman_container(appid, vercode):
-    """Singleton getter, since podman-py is just an interface to the podman daemon singleton."""
+def podman_list_containers():
+    cmd = ['podman', 'ps', '--format={{.Names}}', '--all']
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception("error: could not run `podman ps`, make sure podman is installed and working")
+    return str(r.stdout, 'utf-8').split()
+
+
+def podman_base_image(appid, vercode):
+    cmd = ['podman', 'inspect', '--format={{.Config.Image}}', get_container_name(appid, vercode)]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception("error: could not run `podman inspect`, make sure podman is installed and working")
+    return str(r.stdout, 'utf-8').strip()
+
+
+def podman_check_container(appid, vercode):
     container_name = get_container_name(appid, vercode)
-    client = get_podman_client()
-    ret = None
-    for c in client.containers.list(all=True):
-        if c.name == container_name:
-            ret = c
-            break
-    client.close()
-    if ret is None:
+    if container_name not in podman_list_containers():
         raise BuildException(f'Container for {appid}:{vercode} not found!')
-    if PODMAN_BUILDSERVER_IMAGE not in ret.image.tags:
+    container_img = podman_base_image(appid, vercode)
+    if PODMAN_BUILDSERVER_IMAGE != container_img:
         raise BuildException(
-            f'Container for {appid}:{vercode} has wrong image: {ret.image}'
+            f'Container for {appid}:{vercode} has wrong image: {container_img} (expected: {PODMAN_BUILDSERVER_IMAGE})'
         )
-    return ret
+
+
+def podman_pull(img):
+    cmd = ['podman', 'pull', img]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if r.returncode:
+        raise BuildException(f"error: pulling podman container fialed. ('podman pull {img}')")
 
 
 def inside_exec(appid, vercode, command, virt_container_type="vagrant", verbose=False):
@@ -5127,24 +5112,79 @@ def podman_exec(appid, vercode, command, verbose=False):
         raise Exception(f"Error: podman subprocess failed [{r.returncode}] ('{' '.join(r.args)}')")
 
 
-# TODO: not referenced anywhere, remove?
-def podman_exit(appid_vercode):
-    p = subprocess.run(
-        ['podman', 'attach', get_container_name(appid_vercode)],
-        input='exit',
-        stderr=subprocess.STDOUT,
-    )
-    return p.returncode
+def podman_container_create(container_name, image):
+    cmd = [
+        'podman',
+        'create',
+        f'--name={container_name}',
+        '--interactive',
+        '--tty',
+        '--rm',
+        '--',
+        image,
+        '/bin/bash',
+        '-e',
+        '-i',
+        '-l',
+    ]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception(f'error: could not create podman container ({container_name})')
+
+
+def podman_container_start(container_name):
+    cmd = ['podman', 'start', container_name]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception(f"error: starting container failed ('{' '.join(cmd)}')")
+
+
+def podman_container_stop(container_name):
+    cmd = ['podman', 'stop', container_name]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception(f"error: stopping container failed ('{' '.join(cmd)}')")
+
+
+def podman_container_status(container_name):
+    cmd = ['podman', 'inspect', '--format={{.State.Status}}', container_name]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception(f"error: reading container status failed ('{' '.join(cmd)}')")
+    return str(r.stdout, 'utf-8').strip().lower()
+
+
+def podman_container_remove(container_name):
+    cmd = ['podman', 'rm', '--time=0', '-f', container_name]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception(f"error: removing container failed ('{' '.join(cmd)}')")
+
+
+def podman_cp(container_name, src_path, dest_path):
+    cmd = ['podman', 'cp', src_path, dest_path]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception(f"error: copying file into contianer failed ('{' '.join(cmd)}')")
+
+
+def podman_chown(container_name, owner, group, path):
+    cmd = ['podman', 'exec', container_name, 'chown', '--recursive', f'{owner}:{group}', path]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception(f"error: updating file ownership failed ('{' '.join(cmd)}')")
+
+
+def podman_mkdir(container_name, path):
+    cmd = ['podman', 'exec', container_name, 'mkdir', '--parents', path]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception(f"error: creating folder failed ('{' '.join(cmd)}')")
 
 
 def get_container_name(appid, vercode):
     """Return unique name for associating a build with a container or VM."""
     return f'{appid}_{vercode}'
-
-
-def get_pod_name(appid, vercode):
-    """Return unique name for associating a build with a Podman "pod"."""
-    return f'{appid}_{vercode}_pod'
 
 
 def setup_virt_container_type_opts(parser):

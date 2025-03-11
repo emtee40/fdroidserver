@@ -54,37 +54,21 @@ def run_podman(appid, vercode):
 
     """
     container_name = common.get_container_name(appid, vercode)
-    pod_name = common.get_pod_name(appid, vercode)
-    client = common.get_podman_client()
 
     logging.debug(f'Pulling {common.PODMAN_BUILDSERVER_IMAGE}...')
-    image = client.images.pull(common.PODMAN_BUILDSERVER_IMAGE)
+    common.podman_pull(common.PODMAN_BUILDSERVER_IMAGE)
 
-    for c in client.containers.list():
-        if c.name == container_name:
+    for c_name in common.podman_list_containers():
+        if c_name == container_name:
             logging.warning(f'Container {container_name} exists, removing!')
-            c.remove(force=True)
+            common.podman_container_remove(container_name)
 
-    for p in client.pods.list():
-        if p.name == pod_name:
-            logging.warning(f'Pod {pod_name} exists, removing!')
-            p.remove(force=True)
-
-    pod = client.pods.create(pod_name)
-    container = client.containers.create(
-        image,
-        command=['/bin/bash', '-e', '-i', '-l'],
-        pod=pod,
-        name=container_name,
-        detach=True,
-        remove=True,
-        stdin_open=True,
-    )
-    pod.start()
-    pod.reload()
-    if container.status != 'created':
+    common.podman_container_create(container_name, common.PODMAN_BUILDSERVER_IMAGE)
+    common.podman_container_start(container_name)
+    container_status = common.podman_container_status(container_name)
+    if container_status != 'running':
         raise BuildException(
-            f'Container {container_name} failed to start ({container.status})!'
+            f'container/pod {container_name} failed to start ({container_status})!'
         )
 
 
@@ -146,9 +130,13 @@ def up(appid, vercode, virt_container_type, cpus=None, memory=None):
         run_vagrant(appid, vercode, cpus, memory)
     elif virt_container_type == 'podman':
         if cpus is not None:
-            logging.info(f"ignoring config/arg cpus={cpus} not supported by '{virt_container_type}'")
+            logging.info(
+                f"ignoring config/arg cpus={cpus} not supported by '{virt_container_type}'"
+            )
         if memory is not None:
-            logging.info(f"ignoring config/arg memory={memory} not supported by '{virt_container_type}'")
+            logging.info(
+                f"ignoring config/arg memory={memory} not supported by '{virt_container_type}'"
+            )
         run_podman(appid, vercode)
 
 
