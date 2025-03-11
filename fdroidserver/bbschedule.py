@@ -112,7 +112,7 @@ def bbschedule(limit=None, offset=None, published_only=False):
         appids = [x for x in apps.keys()]
         for appid in appids:
             if appid not in pub_apps:
-                del(apps[appid])
+                del apps[appid]
 
     schedule = collect_schedule_entries(apps)
 
