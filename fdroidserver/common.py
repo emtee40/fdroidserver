@@ -5168,13 +5168,6 @@ def podman_cp(container_name, src_path, dest_path):
         raise Exception(f"error: copying file into contianer failed ('{' '.join(cmd)}')")
 
 
-def podman_chown(container_name, owner, group, path):
-    cmd = ['podman', 'exec', container_name, 'chown', '--recursive', f'{owner}:{group}', path]
-    r = subprocess.run(cmd, stdout=subprocess.PIPE)
-    if r.returncode:
-        raise Exception(f"error: updating file ownership failed ('{' '.join(cmd)}')")
-
-
 def podman_mkdir(container_name, path):
     cmd = ['podman', 'exec', container_name, 'mkdir', '--parents', path]
     r = subprocess.run(cmd, stdout=subprocess.PIPE)

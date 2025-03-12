@@ -20,7 +20,6 @@
 """Push files into the build setup for a given ApplicationID:versionCode.
 
 Since this is an internal command, the strings are not localized.
-
 """
 
 import os
@@ -35,14 +34,19 @@ from pathlib import Path
 from . import common, metadata
 
 
-def podman_push(paths, appid, vercode, root):
+def podman_push(paths, appid, vercode, verbose=False):
+    """Copy files into podmain container."""
     container_name = common.get_container_name(appid, vercode)
     for path in paths:
         common.podman_cp(
             container_name, path, f'{container_name}:{common.BUILD_HOME}/{path}'
         )
-        user = 'root' if root else 'vagrant'
-        common.podman_chown(container_name, user, user, f'{common.BUILD_HOME}/{path}')
+        common.podman_exec(
+            appid,
+            vercode,
+            ['chown', '--recursive', 'vagrant:vagrant', f'{common.BUILD_HOME}/{path}'],
+            verbose=verbose,
+        )
 
 
 def get_vagrant_bin_path():
@@ -64,6 +68,8 @@ def get_rsync_bin_path():
 
 
 class TmpVgrntSshConf:
+    """Context manager for getting access to a ssh config of a vagrant VM in form of a temp file."""
+
     def __init__(self, vagrant_bin_path, vagrant_vm_dir):
         self.vagrant_bin_path = vagrant_bin_path
         self.vagrant_vm_dir = vagrant_vm_dir
@@ -83,14 +89,13 @@ class TmpVgrntSshConf:
         self.ssh_config_tf.close()
 
 
-def vagrant_push(paths, appid, vercode, recursive, root, verbose=False):
+def vagrant_push(paths, appid, vercode, verbose=False):
     """Push files into a build specific vagrant VM."""
     vgrntbin = get_vagrant_bin_path()
     rsyncbin = get_rsync_bin_path()
 
     vagrantfile = common.get_vagrantfile_path(appid, vercode)
     with TmpVgrntSshConf(vgrntbin, vagrantfile.parent) as ssh_config_file:
-        vm_user = "root" if root else "vagrant"
         for path in paths:
             cmd = [
                 rsyncbin,
@@ -109,7 +114,7 @@ def vagrant_push(paths, appid, vercode, recursive, root, verbose=False):
                     vgrntbin,
                     "ssh",
                     "-c",
-                    f'chown --recursive {vm_user}:{vm_user} {common.BUILD_HOME}/{path}',
+                    f'chown --recursive vagrant:vagrant {common.BUILD_HOME}/{path}',
                 ),
                 cwd=vagrantfile.parent,
             )
@@ -120,29 +125,13 @@ def push_wrapper(
     appid,
     vercode,
     virt_container_type,
-    recursive=True,
-    root=False,
     verbose=False,
 ):
+    """Push files into VM/container."""
     if virt_container_type == 'vagrant':
-        vagrant_push(paths, appid, vercode, recursive, root)
+        vagrant_push(paths, appid, vercode)
     elif virt_container_type == 'podman':
-        podman_push(paths, appid, vercode, root)
-
-    # fix permissions of pushed files
-    common.inside_exec(
-        appid,
-        vercode,
-        [
-            'sudo',
-            'chown',
-            '-R',
-            'vagrant:vagrant',
-            '/home/vagrant',
-        ],
-        virt_container_type=virt_container_type,
-        verbose=verbose,
-    )
+        podman_push(paths, appid, vercode, verbose=verbose)
 
 
 def make_file_list(appid, vercode):
@@ -172,27 +161,32 @@ def make_file_list(appid, vercode):
     return files
 
 
-def create_dirs(appid, vercode, virt_container_type, verbose=False):
-    dirs = ['build', 'build/extlib', 'build/srclib', 'metadata', 'fdroidserver']
-    if virt_container_type == 'vagrant':
-        push_wrapper(
-            dirs,
-            appid,
-            vercode,
-            virt_container_type,
-            recursive=False,
-            verbose=verbose,
-        )
-    elif virt_container_type == 'podman':
-        container_name = common.get_container_name(appid, vercode)
-        for dir_name in dirs:
-            p = f'{common.BUILD_HOME}/{dir_name}'
-            common.podman_mkdir(container_name, p)
-            common.podman_chown(container_name, 'vagrant', 'vagrant', p)
+def create_build_dirs(appid, vercode, virt_container_type, verbose=False):
+    """Create directories requied for running builds."""
+    dirs = ('build', 'build/extlib', 'build/srclib', 'metadata', 'fdroidserver')
+    for dir_name in dirs:
+        dir_path = f'{common.BUILD_HOME}/{dir_name}'
+        if virt_container_type == 'vagrant':
+            common.vagrant_exec(
+                appid,
+                vercode,
+                ['mkdir', '--parents', dir_path],
+                verbose=verbose,
+            )
+        elif virt_container_type == 'podman':
+            container_name = common.get_container_name(appid, vercode)
+            common.podman_mkdir(container_name, dir_path)
+            common.podman_exec(
+                appid,
+                vercode,
+                ['chown', '--recursive', 'vagrant:vagrant', dir_path],
+                verbose=verbose,
+            )
 
 
 def vmpush(appid, vercode, virt_container_type="vagrant", verbose=False):
-    create_dirs(appid, vercode, virt_container_type, verbose)
+    """Push all files into vm required for specified build."""
+    create_build_dirs(appid, vercode, virt_container_type, verbose)
 
     push_wrapper(
         make_file_list(appid, vercode),
@@ -215,8 +209,6 @@ def vmpush(appid, vercode, virt_container_type="vagrant", verbose=False):
             appid,
             vercode,
             virt_container_type,
-            # root=True,  # this won't work since we're already locked out of root in vagrant VMs
-            # TODO: split into separate subcommand?
             verbose=verbose,
         )
 
@@ -234,6 +226,7 @@ def vmpush(appid, vercode, virt_container_type="vagrant", verbose=False):
 
 
 def main():
+    """CLI main method for this subcommand."""
     parser = ArgumentParser(
         description="Push full build setup into the buildserver container/box."
     )
