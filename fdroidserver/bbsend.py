@@ -62,7 +62,7 @@ def send_to_buildbot(package_name, version_code, count=None, verbose=False):
     )
     if r.returncode > 0:
         raise Exception(
-            f"error: sending build request for '{package_name}:{version_code}' failed.\nstdout: {r.stdou}\nstderr: {r.stderr}"
+            f"error: sending build request for '{package_name}:{version_code}' failed.\nstdout: {r.stdout}\nstderr: {r.stderr}"
         )
 
 
