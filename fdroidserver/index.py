@@ -109,6 +109,16 @@ def make(apps, apks, repodir, archive):
             repodict["webBaseUrl"] = common.config['repo_web_base_url']
         repodict['description'] = common.config['repo_description']
         repo_section = os.path.basename(urllib.parse.urlparse(common.config['repo_url']).path)
+    assert repodir == repo_section  # TODO REMOVE ME can 'repo' and 'archive' be hardcoded?
+
+    if not os.path.exists(repodict['icon']):
+        logging.warning(
+            _(
+                '{name} "{section}/icons/{path}" does not exist! Check "config.yml".'
+            ).format(
+                name=f'{repodir}_icon', section=repodir, path=repodict['icon']
+            )
+        )
 
     add_mirrors_to_repodict(repo_section, repodict)
 
@@ -129,9 +139,7 @@ def make(apps, apks, repodir, archive):
 
     make_v0(sortedapps, apks, repodir, repodict, requestsdict, signer_fingerprints)
     make_v1(sortedapps, apks, repodir, repodict, requestsdict, signer_fingerprints)
-    make_v2(
-        sortedapps, apks, repodir, repodict, requestsdict, signer_fingerprints, archive
-    )
+    make_v2(sortedapps, apks, repodir, repodict, requestsdict, signer_fingerprints)
     make_website(sortedapps, repodir, repodict)
     make_altstore(
         sortedapps,
@@ -662,7 +670,7 @@ def convert_version(version, app, repodir):
     return ver
 
 
-def v2_repo(repodict, repodir, archive):
+def v2_repo(repodict, repodir):
     repo = {}
 
     repo["name"] = {DEFAULT_LOCALE: repodict["name"]}
@@ -672,14 +680,9 @@ def v2_repo(repodict, repodir, archive):
     }
 
     config = common.load_localized_config(CONFIG_CONFIG_NAME, repodir)
-    if config:
-        localized_config = config["archive" if archive else "repo"]
-        if "name" in localized_config:
-            repo["name"] = localized_config["name"]
-        if "description" in localized_config:
-            repo["description"] = localized_config["description"]
-        if "icon" in localized_config:
-            repo["icon"] = localized_config["icon"]
+    for k in ("name", "description", "icon"):
+        if k in config.get(repodir, dict()):
+            repo[k] = config[repodir][k]
 
     repo["address"] = repodict["address"]
     if "mirrors" in repodict:
@@ -704,7 +707,7 @@ def v2_repo(repodict, repodir, archive):
     return repo
 
 
-def make_v2(apps, packages, repodir, repodict, requestsdict, signer_fingerprints, archive):
+def make_v2(apps, packages, repodir, repodict, requestsdict, signer_fingerprints):
 
     def _index_encoder_default(obj):
         if isinstance(obj, set):
@@ -717,7 +720,7 @@ def make_v2(apps, packages, repodir, repodict, requestsdict, signer_fingerprints
         raise TypeError(repr(obj) + " is not JSON serializable")
 
     output = collections.OrderedDict()
-    output["repo"] = v2_repo(repodict, repodir, archive)
+    output["repo"] = v2_repo(repodict, repodir)
     if requestsdict and (requestsdict["install"] or requestsdict["uninstall"]):
         output["repo"]["requests"] = requestsdict
 
