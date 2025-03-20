@@ -334,6 +334,35 @@ def set_console_logging(verbose=False, color=False):
     )
 
 
+class GzipFileHandler(logging.Handler):
+    def __init__(self, filename):
+        super().__init__()
+        self.filename = filename
+        self.sfmt = logging.Formatter('%(message)s')
+        self.efmt = logging.Formatter(_('ERROR: %(message)s'))
+
+    def emit(self, record):
+        msg = (
+            self.efmt.format(record)
+            if record.levelno >= logging.ERROR
+            else self.sfmt.format(record)
+        )
+        with gzip.open(self.filename, 'at') as f:
+            f.write(msg + '\n')
+
+
+def set_build_logging(appid, vercode, reset=False):
+    # make sure unsigned dir exists before logger tries to write there
+    if not os.path.exists('unsigned'):
+        os.mkdir('unsigned')
+
+    logpath = f'unsigned/{appid}_{vercode}.log.gz'
+    if reset and os.path.exists(logpath):
+        os.remove(logpath)
+    gzip_handler = GzipFileHandler(logpath)
+    logging.getLogger().addHandler(gzip_handler)
+
+
 def _add_java_paths_to_config(pathlist, thisconfig):
     def path_version_key(s):
         versionlist = []

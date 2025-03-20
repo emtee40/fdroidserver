@@ -18,6 +18,7 @@
 
 
 import sys
+import logging
 import traceback
 import subprocess
 from argparse import ArgumentParser

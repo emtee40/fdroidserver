@@ -21,6 +21,7 @@ import os
 import sys
 import json
 import urllib
+import logging
 import argparse
 import traceback
 

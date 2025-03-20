@@ -18,6 +18,7 @@
 
 
 import sys
+import logging
 import argparse
 import traceback
 
@@ -63,6 +64,7 @@ def main():
         appid, vercode = fdroidserver.common.split_pkg_arg(
             options.__dict__['APPID:VERCODE']
         )
+        fdroidserver.common.set_build_logging(appid, vercode)
         vmprepare(
             appid,
             vercode,

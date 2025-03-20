@@ -24,6 +24,7 @@ Since this is an internal command, the strings are not localized.
 """
 
 import sys
+import logging
 import traceback
 from argparse import ArgumentParser
 

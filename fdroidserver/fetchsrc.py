@@ -25,6 +25,7 @@ set up the srclibs.  This subcommand does the missing setup.
 
 import os
 import sys
+import logging
 import argparse
 import traceback
 from fdroidserver import _, common, metadata
@@ -72,6 +73,7 @@ def main():
 
     try:
         appid, vercode = common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
+        common.set_build_logging(appid, vercode)
         fetchsrc(
             appid,
             vercode,

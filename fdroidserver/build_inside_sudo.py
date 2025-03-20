@@ -115,8 +115,11 @@ def main():
     common.setup_virt_container_type_opts(parser)
     options = common.parse_args(parser)
     common.get_config()
+    common.set_console_logging(options.verbose)
 
     appid, vercode = common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
+    common.set_build_logging(appid, vercode)
+
     app, build = metadata.read_build_metadata(appid, vercode)
     virt_container_type = common.get_virt_container_type_opt(options)
 

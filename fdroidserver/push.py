@@ -25,6 +25,7 @@ Since this is an internal command, the strings are not localized.
 import os
 import sys
 import shutil
+import logging
 import tempfile
 import traceback
 import subprocess
@@ -241,6 +242,7 @@ def main():
 
     try:
         appid, vercode = common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
+        common.set_build_logging(appid, vercode)
         vmpush(
             appid,
             vercode,
