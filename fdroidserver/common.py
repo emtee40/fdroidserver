@@ -67,6 +67,7 @@ import gzip
 import shlex
 import shutil
 import stat
+import select
 import subprocess
 import time
 import operator
@@ -361,6 +362,66 @@ def set_build_logging(appid, vercode, reset=False):
         os.remove(logpath)
     gzip_handler = GzipFileHandler(logpath)
     logging.getLogger().addHandler(gzip_handler)
+
+
+class PopenWithLogging(subprocess.Popen):
+    """Subclass of subprocess.Popen that logs output to python logging.
+
+    This logs stdout of the subprocess with logging.info and stderr with
+    logging.error.
+    """
+
+    def __init__(self, command, **kwargs):
+        if 'text' in kwargs:
+            del kwargs['text']
+        super().__init__(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1, **kwargs)
+
+    def run(self, input=None):
+        poller = select.poll()
+        poller.register(self.stdout, select.POLLIN)
+        poller.register(self.stderr, select.POLLIN)
+
+        if input is not None:
+            self.stdin.write(input)
+            self.stdin.close()
+
+        self.stdout_buf = ""
+        self.stderr_buf = ""
+        while True:
+            for fd, _event in poller.poll():
+                line = (self.stdout if fd == self.stdout.fileno() else self.stderr).readline()
+                if line:
+                    if fd == self.stdout.fileno():
+                        logging.info(line.strip())
+                        self.stdout_buf += line
+                    elif fd == self.stderr.fileno():
+                        logging.error(line.strip())
+                        self.stderr_buf += line
+                else:
+                    poller.unregister(fd)
+
+            if self.poll() is not None:
+                break
+
+        return self.returncode
+
+
+def run_with_logging(command, input=None, **kwargs):
+    """Run a command using PopenWithLogging similar to subprocess.run.
+
+    Returns
+    -------
+        CompletedProcess: An object containing information about the completed process.
+    """
+    process = PopenWithLogging(command, **kwargs)
+    return_code = process.run(input=input)
+
+    return subprocess.CompletedProcess(
+        args=command,
+        returncode=return_code,
+        stdout=process.stdout_buf,
+        stderr=process.stderr_buf,
+    )
 
 
 def _add_java_paths_to_config(pathlist, thisconfig):
@@ -5122,7 +5183,7 @@ def inside_exec(appid, vercode, command, virt_container_type="vagrant", verbose=
 def podman_exec(appid, vercode, command, verbose=False):
     """Execute command inside podmain container of a specific build."""
     container_name = get_container_name(appid, vercode)
-    r = subprocess.run(
+    r = run_with_logging(
         [
             'podman',
             'exec',
