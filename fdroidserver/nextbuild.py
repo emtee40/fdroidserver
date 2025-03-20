@@ -134,9 +134,9 @@ def main():
         )
     except Exception as e:
         if options.verbose:
-            traceback.print_exc()
+            logging.error(traceback.format_exc())
         else:
-            print(e)
+            logging.error(e)
         sys.exit(1)
 
 

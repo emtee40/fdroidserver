@@ -62,7 +62,7 @@ def send_to_buildbot(package_name, version_code, count=None, verbose=False):
     )
     if r.returncode > 0:
         raise Exception(
-            f"error: sending build request for '{package_name}:{version_code}' failed.\nstdout: {r.stdout}\nstderr: {r.stderr}"
+            f"sending build request for '{package_name}:{version_code}' failed.\nstdout: {r.stdout}\nstderr: {r.stderr}"
         )
 
 
@@ -93,12 +93,13 @@ def main():
     config  # silence pyflakes
 
     if not options.stdin and len(options.__dict__['APPID:VERCODE']) <= 0:
-        print("error: either specify APPID:VERCODE or -i (see -h for help)")
+        logging.error("either specify APPID:VERCODE or -i (see -h for help)")
         sys.exit(1)
 
     if options.stdin and len(options.__dict__['APPID:VERCODE']) > 0:
-        print(
-            "error: you can not specify both APPID:VERCODE and -i at the same time (see -h for help)"
+        logging.error(
+            "you can not specify both APPID:VERCODE and -i at the same "
+            "time (see -h for help)"
         )
         sys.exit(1)
 
