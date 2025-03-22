@@ -107,6 +107,8 @@ FDROID_PATH = os.path.realpath(os.path.join(os.path.dirname(__file__), '..'))
 
 # The path to the homedir where apps are built in the container/VM.
 BUILD_HOME = '/home/vagrant'
+# Username inside of build containers/VMs used for runing builds.
+BUILD_USER = 'vagrant'
 
 # There needs to be a default, and this is the most common for software.
 DEFAULT_LOCALE = 'en-US'
@@ -357,7 +359,9 @@ def set_build_logging(appid, vercode, reset=False):
     if not os.path.exists('unsigned'):
         os.mkdir('unsigned')
 
-    logpath = f'unsigned/{appid}_{vercode}.log.gz'
+    # This needs to be absolute because I've encountered code paths that change
+    # the current working directory.
+    logpath = os.path.abspath(f'unsigned/{appid}_{vercode}.log.gz')
     if reset and os.path.exists(logpath):
         os.remove(logpath)
     gzip_handler = GzipFileHandler(logpath)
@@ -1191,7 +1195,7 @@ def get_metadata_files(vercodes):
             metadatafiles.append(f)
         else:
             found_invalid = True
-            logging.critical(_("No such package: %s") % appid)
+            logging.critical(_("No such package: %s (%s)") % appid, f)
     if found_invalid:
         raise FDroidException(_("Found invalid appids in arguments"))
     return metadatafiles
@@ -5168,19 +5172,19 @@ def podman_pull(img):
         raise BuildException(f"error: pulling podman container fialed. ('podman pull {img}')")
 
 
-def inside_exec(appid, vercode, command, virt_container_type="vagrant", verbose=False):
+def inside_exec(appid, vercode, command, virt_container_type="vagrant", user="root", verbose=False):
     """Execute the command inside of the VM for the build."""
     if virt_container_type == 'vagrant':
         vagrant_exec(appid, vercode, command, verbose=verbose)
     elif virt_container_type == 'podman':
-        podman_exec(appid, vercode, command, verbose=verbose)
+        podman_exec(appid, vercode, command, user=user, verbose=verbose)
     else:
         raise Exception(
             f"'{virt_container_type}' not supported, currently supported: vagrant, podman"
         )
 
 
-def podman_exec(appid, vercode, command, verbose=False):
+def podman_exec(appid, vercode, command, user='root', verbose=False):
     """Execute command inside podmain container of a specific build."""
     container_name = get_container_name(appid, vercode)
     r = run_with_logging(
@@ -5188,18 +5192,16 @@ def podman_exec(appid, vercode, command, verbose=False):
             'podman',
             'exec',
             '--interactive',
+            f'--user={user}',
+            f'--workdir={BUILD_HOME}',
             container_name,
-            'su',
-            '-',
-            'vagrant',
-            '-c',
-            '/bin/bash -e -l -x',
+            '/bin/bash', '-e', '-l',  # -x is too much spam
         ],
         input=shlex.join(command),
         text=True,
     )
     if r.returncode != 0:
-        raise Exception(f"Error: podman subprocess failed [{r.returncode}] ('{' '.join(r.args)}')")
+        raise Exception(f"Error: podman subprocess failed [{r.returncode}] ('{' '.join(r.args)} << {shlex.join(command)}')")
 
 
 def podman_container_create(container_name, image):

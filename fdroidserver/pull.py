@@ -26,7 +26,6 @@ import os
 import sys
 import logging
 import traceback
-import subprocess
 from argparse import ArgumentParser
 
 from . import common, metadata, push
@@ -48,7 +47,7 @@ def vagrant_pull(appid, vercode, path):
             f'default:{path_in_vm}',
             './unsigned',
         ]
-        subprocess.check_call(cmd)
+        common.run_with_logging(cmd)
 
     # raise NotImplemented()
 

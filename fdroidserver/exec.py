@@ -31,19 +31,15 @@ from argparse import ArgumentParser
 from . import common
 
 
-def vmexec(appid, vercode, command=[], virt_container_type="vagrant", verbose=False):
-    common.inside_exec(
-        appid,
-        vercode,
-        command,
-        virt_container_type=virt_container_type,
-        verbose=verbose,
-    )
-
-
 def main():
     parser = ArgumentParser(
         description="Run a subcommand in the buildserver container/box."
+    )
+    parser.add_argument(
+        '--as-root',
+        default=False,
+        action='store_true',
+        help="run command inside of container/VM as root user",
     )
     common.setup_global_opts(parser)
     common.setup_virt_container_type_opts(parser)
@@ -59,11 +55,12 @@ def main():
 
     try:
         appid, vercode = common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
-        vmexec(
+        common.inside_exec(
             appid,
             vercode,
-            command=options.COMMAND,
+            options.COMMAND,
             virt_container_type=common.get_virt_container_type_opt(options),
+            user='root' if options.as_root else common.BUILD_USER,
             verbose=options.verbose,
         )
     except Exception as e:

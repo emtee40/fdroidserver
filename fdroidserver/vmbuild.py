@@ -35,6 +35,7 @@ def vmbuild(appid, vercode, virt_container_type="vagrant", verbose=False):
         vercode,
         cmd,
         virt_container_type=virt_container_type,
+        user=fdroidserver.common.BUILD_USER,
         verbose=verbose,
     )
 

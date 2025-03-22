@@ -45,7 +45,13 @@ def podman_push(paths, appid, vercode, verbose=False):
         common.podman_exec(
             appid,
             vercode,
-            ['chown', '--recursive', 'vagrant:vagrant', f'{common.BUILD_HOME}/{path}'],
+            [
+                'chown',
+                '--recursive',
+                f'{common.BUILD_USER}:{common.BUILD_USER}',
+                f'{common.BUILD_HOME}/{path}',
+            ],
+            user='root',
             verbose=verbose,
         )
 
@@ -110,15 +116,6 @@ def vagrant_push(paths, appid, vercode, verbose=False):
             subprocess.check_call(
                 cmd,
             )
-            subprocess.check_call(
-                (
-                    vgrntbin,
-                    "ssh",
-                    "-c",
-                    f'chown --recursive vagrant:vagrant {common.BUILD_HOME}/{path}',
-                ),
-                cwd=vagrantfile.parent,
-            )
 
 
 def push_wrapper(
@@ -166,23 +163,15 @@ def create_build_dirs(appid, vercode, virt_container_type, verbose=False):
     """Create directories requied for running builds."""
     dirs = ('build', 'build/extlib', 'build/srclib', 'metadata', 'fdroidserver')
     for dir_name in dirs:
-        dir_path = f'{common.BUILD_HOME}/{dir_name}'
-        if virt_container_type == 'vagrant':
-            common.vagrant_exec(
-                appid,
-                vercode,
-                ['mkdir', '--parents', dir_path],
-                verbose=verbose,
-            )
-        elif virt_container_type == 'podman':
-            container_name = common.get_container_name(appid, vercode)
-            common.podman_mkdir(container_name, dir_path)
-            common.podman_exec(
-                appid,
-                vercode,
-                ['chown', '--recursive', 'vagrant:vagrant', dir_path],
-                verbose=verbose,
-            )
+        cmd = ['mkdir', '--parents', f'{common.BUILD_HOME}/{dir_name}']
+        common.inside_exec(
+            appid,
+            vercode,
+            cmd,
+            virt_container_type=virt_container_type,
+            user=common.BUILD_USER,
+            verbose=verbose,
+        )
 
 
 def vmpush(appid, vercode, virt_container_type="vagrant", verbose=False):
@@ -210,16 +199,6 @@ def vmpush(appid, vercode, virt_container_type="vagrant", verbose=False):
             appid,
             vercode,
             virt_container_type,
-            verbose=verbose,
-        )
-
-        # fix owner after pushing files
-        # TODO: check why sudo is working here, shouldn't that be locked already?
-        common.inside_exec(
-            appid,
-            vercode,
-            ['sudo', 'chown', '-R', 'vagrant:vagrant', '/home/vagrant'],
-            virt_container_type=virt_container_type,
             verbose=verbose,
         )
     finally:

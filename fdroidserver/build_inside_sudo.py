@@ -43,7 +43,6 @@ def sudo_run(appid, vercode, build, virt_container_type="vagrant", verbose=False
                 appid,
                 vercode,
                 [
-                    'sudo',
                     'DEBIAN_FRONTEND=noninteractive',
                     'bash',
                     '-e',
@@ -55,6 +54,7 @@ def sudo_run(appid, vercode, build, virt_container_type="vagrant", verbose=False
                     '; '.join(build.sudo),
                 ],
                 virt_container_type=virt_container_type,
+                user='root',
                 verbose=verbose,
             )
         except Exception as e:
@@ -68,8 +68,9 @@ def sudo_lock_root(appid, vercode, virt_container_type="vagrant", verbose=False)
         common.inside_exec(
             appid,
             vercode,
-            ['sudo', 'passwd', '--lock', 'root'],
+            ['passwd', '--lock', 'root'],
             virt_container_type=virt_container_type,
+            user='root',
             verbose=verbose,
         )
     except Exception as e:
@@ -81,8 +82,9 @@ def sudo_uninstall(appid, vercode, virt_container_type="vagrant", verbose=False)
         common.inside_exec(
             appid,
             vercode,
-            ['echo', 'sudo', 'SUDO_FORCE_REMOVE=yes', 'dpkg', '--purge', 'sudo'],
+            ['SUDO_FORCE_REMOVE=yes', 'dpkg', '--purge', 'sudo'],
             virt_container_type=virt_container_type,
+            user="root",
             verbose=verbose,
         )
     except Exception as e:
