@@ -81,7 +81,9 @@ def collect_schedule_entries(apps):
     """
     schedule = []
     for appid, app in apps.items():
-        if not app.get("Disabled"):
+        enabled = not app.get("Disabled")
+        archived = app.get('ArchivePolicy') == 0
+        if enabled and not archived:
             for build in app.get("Builds", {}):
                 if not build.get("disable"):
                     if app.get("CurrentVersionCode") == build.get("versionCode"):
