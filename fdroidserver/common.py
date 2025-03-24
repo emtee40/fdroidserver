@@ -389,10 +389,12 @@ class PopenWithLogging(subprocess.Popen):
             self.stdin.write(input)
             self.stdin.close()
 
+        # interval for checking in on output/return code of subprocess
+        POLL_TIMEOUT=500  # in milliseconds
         self.stdout_buf = ""
         self.stderr_buf = ""
         while True:
-            for fd, _event in poller.poll():
+            for fd, _event in poller.poll(POLL_TIMEOUT):
                 line = (self.stdout if fd == self.stdout.fileno() else self.stderr).readline()
                 if line:
                     if fd == self.stdout.fileno():
@@ -5175,7 +5177,7 @@ def podman_pull(img):
 def inside_exec(appid, vercode, command, virt_container_type="vagrant", user="root", verbose=False):
     """Execute the command inside of the VM for the build."""
     if virt_container_type == 'vagrant':
-        vagrant_exec(appid, vercode, command, verbose=verbose)
+        vagrant_exec(appid, vercode, command, user=user, verbose=verbose)
     elif virt_container_type == 'podman':
         podman_exec(appid, vercode, command, user=user, verbose=verbose)
     else:
@@ -5201,7 +5203,7 @@ def podman_exec(appid, vercode, command, user='root', verbose=False):
         text=True,
     )
     if r.returncode != 0:
-        raise Exception(f"Error: podman subprocess failed [{r.returncode}] ('{' '.join(r.args)} << {shlex.join(command)}')")
+        raise Exception(f"Error: podman call failed [{r.returncode}] ('{' '.join(r.args)} << {shlex.join(command)}')")
 
 
 def podman_container_create(container_name, image):
@@ -5344,20 +5346,21 @@ def get_vagrantfile_path(appid, vercode):
     return Path(cachedir, f"{appid}_{vercode}", 'Vagrantfile')
 
 
-def vagrant_exec(appid, vercode, command, verbose=False):
+def vagrant_exec(appid, vercode, command, user='root', verbose=False):
     vagrantfile = get_vagrantfile_path(appid, vercode)
-    # print(shlex.join(command))
-    r = subprocess.check_call(
-        (
-            shutil.which('vagrant'),
+    r = run_with_logging(
+        [
+            'vagrant',
             'ssh',
             '-c',
-            shlex.join(command),
-        ),
+            'sudo bash' if user == 'root' else 'bash',
+        ],
+        input=shlex.join(command),
+        text=True,
         cwd=vagrantfile.parent,
     )
-    if r != 0:
-        raise Exception(f"Error: vagrant subprocess failed [{r.returncode}] ('{' '.join(r.args)}')")
+    if r.returncode != 0:
+        raise Exception(f"Error: vagrant call failed [{r.returncode}] ('{' '.join(r.args)} << {shlex.join(command)}')")
 
 
 def vagrant_destroy(appid, vercode):
@@ -5368,5 +5371,6 @@ def vagrant_destroy(appid, vercode):
     if vagrantfile.is_file():
         v = vagrant.Vagrant(vagrantfile.parent)
         v.destroy()
+        logging.info(f"destoyed vagrant build VM ({appid}:{vercode})")
     if vagrantfile.parent.exists():
         shutil.rmtree(vagrantfile.parent, ignore_errors=True)

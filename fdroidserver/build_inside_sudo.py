@@ -37,7 +37,7 @@ from fdroidserver import common, metadata
 def sudo_run(appid, vercode, build, virt_container_type="vagrant", verbose=False):
     if build.sudo:
         if verbose:
-            logging.info(f'Running sudo commands for {appid}:{vercode}')
+            logging.info(f'Running sudo metadata commands for {appid}:{vercode}')
         try:
             common.inside_exec(
                 appid,
@@ -59,7 +59,7 @@ def sudo_run(appid, vercode, build, virt_container_type="vagrant", verbose=False
             )
         except Exception as e:
             raise Exception(
-                f"error running sudo commands in '{appid}:{vercode} VM'"
+                f"error running metadata sudo commands in '{appid}:{vercode}' container/VM"
             ) from e
 
 
@@ -73,8 +73,9 @@ def sudo_lock_root(appid, vercode, virt_container_type="vagrant", verbose=False)
             user='root',
             verbose=verbose,
         )
+        logging.info("locked root user login in build container/VM")
     except Exception as e:
-        raise Exception(f"Error locking root account in {appid}:{vercode} VM") from e
+        raise Exception(f"Error locking root account in {appid}:{vercode} container/VM") from e
 
 
 def sudo_uninstall(appid, vercode, virt_container_type="vagrant", verbose=False):
@@ -87,6 +88,7 @@ def sudo_uninstall(appid, vercode, virt_container_type="vagrant", verbose=False)
             user="root",
             verbose=verbose,
         )
+        logging.info("uninstalled sudo in build container/VM")
     except Exception as e:
         raise Exception(f"Error removing sudo in {appid}:{vercode} VM") from e
 
