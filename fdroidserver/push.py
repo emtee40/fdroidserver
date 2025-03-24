@@ -176,6 +176,8 @@ def create_build_dirs(appid, vercode, virt_container_type, verbose=False):
 
 def vmpush(appid, vercode, virt_container_type="vagrant", verbose=False):
     """Push all files into vm required for specified build."""
+    logging.info(f"-- fdroid push {appid}:{vercode}")
+
     create_build_dirs(appid, vercode, virt_container_type, verbose)
 
     push_wrapper(

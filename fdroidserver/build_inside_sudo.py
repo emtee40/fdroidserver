@@ -94,6 +94,7 @@ def sudo_uninstall(appid, vercode, virt_container_type="vagrant", verbose=False)
 
 
 def vmrunsudo(appid, vercode, app, build, virt_container_type="vagrant", verbose=False):
+    logging.info(f"-- fdroid build_inside_sudo {appid}:{vercode}")
     sudo_run(
         appid, vercode, build, virt_container_type=virt_container_type, verbose=verbose
     )

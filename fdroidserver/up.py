@@ -122,6 +122,7 @@ def _error_on_flags(options, virt_container_type):
 
 
 def up(appid, vercode, virt_container_type, cpus=None, memory=None):
+    logging.info(f"-- fdroid up {appid}:{vercode}")
     if virt_container_type == 'vagrant':
         if cpus is None:
             raise BuildException(f'--cpus is required for {virt_container_type}')

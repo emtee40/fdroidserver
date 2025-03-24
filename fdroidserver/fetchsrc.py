@@ -32,6 +32,8 @@ from fdroidserver import _, common, metadata
 
 
 def fetchsrc(appid, vercode):
+    logging.info(f"-- fdroid fetchsrc {appid}:{vercode}")
+
     # TODO: clean this up so that is only reads actually requestsed stuff
     apps = common.read_app_args(
         [f'{appid}:{vercode}'],

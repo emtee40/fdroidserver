@@ -47,38 +47,23 @@ def nextbuild(
     app, build = fdroidserver.metadata.read_build_metadata(appid, vercode)
 
     try:
-        logging.info(f"-- fdroid up {appid}:{vercode}")
         fdroidserver.up.up(
             appid, vercode, virt_container_type, cpus=cpus, memory=memory,
         )
-
-        logging.info(f"-- fdroid build_inside_sudo {appid}:{vercode}")
         fdroidserver.build_inside_sudo.vmrunsudo(
             appid, vercode, app, build, virt_container_type, verbose=verbose,
         )
-
-        logging.info(f"-- fdroid fetchsrc {appid}:{vercode}")
         fdroidserver.fetchsrc.fetchsrc(appid, vercode)
-
-        logging.info(f"-- fdroid push {appid}:{vercode}")
         fdroidserver.push.vmpush(appid, vercode, virt_container_type, verbose)
-
-        logging.info(f"-- fdroid vmprepare {appid}:{vercode}")
         fdroidserver.vmprepare.vmprepare(appid, vercode, virt_container_type, verbose)
-
         logging.info("TODO: implement scanner")
-
-        logging.info(f"-- fdroid vmbuild {appid}:{vercode}")
         fdroidserver.vmbuild.vmbuild(
             appid,
             vercode,
             virt_container_type=virt_container_type,
             verbose=verbose,
         )
-
         logging.info("TODO: implement scanner --binary")
-
-        logging.info(f"-- fdroid pull {appid}:{vercode}")
         fdroidserver.pull.vmpull(appid, vercode, virt_container_type, verbose)
     finally:
         if not skip_destroy:

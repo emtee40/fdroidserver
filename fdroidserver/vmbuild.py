@@ -27,6 +27,7 @@ import fdroidserver.common
 
 
 def vmbuild(appid, vercode, virt_container_type="vagrant", verbose=False):
+    logging.info(f"-- fdroid vmbuild {appid}:{vercode}")
     cmd = ["/home/vagrant/fdroidserver/fdroid", "build_local_run", f"{appid}:{vercode}"]
     if verbose:
         cmd.append("--verbose")

@@ -27,6 +27,7 @@ import fdroidserver.common
 
 
 def vmprepare(appid, vercode, virt_container_type='vagrant', verbose=False):
+    logging.info(f"-- fdroid vmprepare {appid}:{vercode}")
     cmd = [
         "/home/vagrant/fdroidserver/fdroid",
         "build_local_prepare",

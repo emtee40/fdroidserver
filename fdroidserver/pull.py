@@ -64,6 +64,7 @@ def make_file_list(appid, vercode):
 
 
 def vmpull(appid, vercode, virt_container_type="vagrant", verbose=False):
+    logging.info(f"-- fdroid pull {appid}:{vercode}")
     os.makedirs('unsigned', exist_ok=True)
     files = make_file_list(appid, vercode)
     for f in files:
