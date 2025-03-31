@@ -30,12 +30,16 @@ import fdroidserver.common
 
 
 def send_to_buildbot(package_name, version_code, count=None, verbose=False):
+    bb_bin = shutil.which("buildbot")
+    if not bb_bin:
+        raise Exception("'buildbot' not found, make sure it's installed correctly")
+
     git_revision = str(
         subprocess.check_output(["git", "-C", ".", "describe", "--always"]),
         encoding="utf=8",
     ).strip()
     cmd = [
-        shutil.which("buildbot"),
+        bb_bin,
         "sendchange",
         "--master={}".format("127.0.0.1:9999"),
         "--auth={}".format(os.getenv('auth')),
