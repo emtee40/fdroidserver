@@ -56,7 +56,7 @@ def is_binary_artifact_present(appid, build):
     True if a build artifact exists, otherwise False.
     """
     bin_dirs = ["archive", "repo", "unsigned"]
-    ext = get_output_extension(build)
+    ext = fdroidserver.common.get_output_extension(build)
 
     for bin_dir in bin_dirs:
         if os.path.exists(f"./{bin_dir}/{appid}_{build.versionCode}.{ext}"):
@@ -96,15 +96,6 @@ def collect_schedule_entries(apps):
                                 }
                             )
     return schedule
-
-
-# TODO remove this, and replace with this function from common.py
-def get_output_extension(build):
-    if build.output:
-        return fdroidserver.common.get_file_extension(
-            fdroidserver.common.replace_build_vars(build.output, build)
-        )
-    return 'apk'
 
 
 def bbschedule(limit=None, offset=None, published_only=False):
