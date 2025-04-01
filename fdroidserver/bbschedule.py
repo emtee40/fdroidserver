@@ -20,6 +20,7 @@
 import os
 import sys
 import json
+import time
 import urllib
 import logging
 import argparse
@@ -29,6 +30,8 @@ from fdroidserver import _
 import fdroidserver.common
 import fdroidserver.metadata
 import fdroidserver.update
+
+start_timestamp = time.gmtime()
 
 
 def get_web_index(index_v2_url="https://f-droid.org/repo/index-v2.json"):
@@ -155,7 +158,10 @@ def main():
     fdroidserver.common.setup_global_opts(parser)
     options = fdroidserver.common.parse_args(parser)
     fdroidserver.common.get_config()  # set up for common functions
+    status_output = fdroidserver.common.setup_status_output(start_timestamp)
+    fdroidserver.common.write_running_status_json(status_output)
 
+    error = False
     try:
         schedule = bbschedule(
             limit=options.limit,
@@ -169,7 +175,11 @@ def main():
             logging.error(traceback.format_exc())
         else:
             logging.error(e)
-        sys.exit(1)
+        error = True
+        status_output['errors'] = [traceback.format_exc()]
+
+    fdroidserver.common.write_status_json(status_output)
+    sys.exit(error)
 
 
 if __name__ == "__main__":
