@@ -154,8 +154,7 @@ def main():
     # fdroid args/opts boilerplate
     fdroidserver.common.setup_global_opts(parser)
     options = fdroidserver.common.parse_args(parser)
-    config = fdroidserver.common.get_config()
-    config  # silcense pyflakes
+    fdroidserver.common.get_config()  # set up for common functions
 
     try:
         schedule = bbschedule(
