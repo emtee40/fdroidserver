@@ -25,11 +25,21 @@ import logging
 import argparse
 import subprocess
 
+from pathlib import Path
+
 from fdroidserver import _
 import fdroidserver.common
 
 
 def send_to_buildbot(package_name, version_code, count=None, verbose=False):
+    """Use `buildbot sendchange` to submit builds to the queue.
+
+    This requires the automatically generated password to authenticate
+    to the buildbot instance, which is created at a static path by the
+    buildbot master:
+    https://gitlab.com/fdroid/buildbot/-/merge_requests/1
+
+    """
     bb_bin = shutil.which("buildbot")
     if not bb_bin:
         raise Exception("'buildbot' not found, make sure it's installed correctly")
@@ -38,11 +48,12 @@ def send_to_buildbot(package_name, version_code, count=None, verbose=False):
         subprocess.check_output(["git", "-C", ".", "describe", "--always"]),
         encoding="utf=8",
     ).strip()
+    passwd = Path('/tmp/fdroid-buildbot-sendchange/passwd').read_text().strip()
     cmd = [
         bb_bin,
         "sendchange",
         "--master={}".format("127.0.0.1:9999"),
-        "--auth={}".format(os.getenv('auth')),
+        "--auth=fdroid:{}".format(passwd),
         "--branch=master",
         "--repository='https://gitlab.com/fdroid/fdroiddata'",
         "--revision={}".format(git_revision),
