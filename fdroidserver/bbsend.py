@@ -92,9 +92,7 @@ def main():
     # fdroid args/opts boilerplate
     fdroidserver.common.setup_global_opts(parser)
     options = fdroidserver.common.parse_args(parser)
-    config = fdroidserver.common.get_config()
-
-    config  # silence pyflakes
+    fdroidserver.common.get_config()  # set up for common functions
 
     if not options.stdin and len(options.__dict__['APPID:VERCODE']) <= 0:
         logging.error("either specify APPID:VERCODE or -i (see -h for help)")
