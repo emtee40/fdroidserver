@@ -807,6 +807,9 @@ def make_v2(apps, packages, repodir, repodict, requestsdict, signer_fingerprints
         else:
             json.dump(output, fp, default=_index_encoder_default, ensure_ascii=False)
 
+    signer_index = 'repo/signer-index.json'
+    if os.path.exists(signer_index):
+        entry["signerIndex"] = common.file_entry(signer_index)
     entry["index"] = common.file_entry(index_file)
     entry["index"]["numPackages"] = len(output.get("packages", []))
 
