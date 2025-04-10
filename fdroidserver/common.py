@@ -3223,6 +3223,14 @@ def set_FDroidPopen_env(build=None):
             env[n] = build.ndk_path()
 
 
+def replace_binaries_vars(url, build):
+    if '%v' in url:
+        url = url.replace('%v', build['versionName'])
+    if '%c' in url:
+        url = url.replace('%c', str(build['versionCode']))
+    return url
+
+
 def replace_build_vars(cmd, build):
     cmd = cmd.replace('$$COMMIT$$', build.commit)
     cmd = cmd.replace('$$VERSION$$', build.versionName)

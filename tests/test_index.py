@@ -935,3 +935,66 @@ class AltstoreIndexTest(unittest.TestCase):
                     },
                     json.load(f),
                 )
+
+
+class ConvertVersionTest(unittest.TestCase):
+    """Test the convert_version function."""
+
+    def test_convert_version_binaries(self):
+        """Test that Binaries: leads to binary: entries in the index."""
+        apkName = 'foo.apk'
+        size = 1234567890
+        versionName = '1.337'
+        app = {'Binaries': 'https://foo.com/%v.apk'}
+        version = {
+            'apkName': apkName,
+            'hash': 'foo',
+            'hashType': 'foo',
+            'size': size,
+            'versionName': versionName,
+        }
+        self.assertEqual(
+            {
+                'added': 0,
+                'binary': 'https://foo.com/1.337.apk',
+                'manifest': {'versionName': versionName},
+                'file': {'foo': 'foo', 'name': '/' + apkName, 'size': size},
+            },
+            index.convert_version(version, app, 'repo'),
+        )
+
+    def test_convert_version_binary_over_binaries(self):
+        """Test that Builds' binary: entries override Binaries:."""
+        apkName = 'foo.apk'
+        size = 1234567890
+        versionCode = 1337
+        versionName = '1.337'
+        metadata = {
+            'Binaries': 'https://foo.com/%v.apk',
+            'CurrentVersionCode': versionCode,
+            'Builds': [
+                {
+                    'versionCode': versionCode,
+                    'versionName': versionName,
+                    'commit': 'deadcafebeefbabe',
+                    'binary': 'https://bar.org/%c.apk',
+                }
+            ],
+        }
+        apk = {
+            'apkName': apkName,
+            'hash': 'foo',
+            'hashType': 'foo',
+            'size': size,
+            'versionCode': versionCode,
+            'versionName': versionName,
+        }
+        self.assertEqual(
+            {
+                'added': 0,
+                'binary': f'https://bar.org/{versionCode}.apk',
+                'manifest': {'versionCode': versionCode, 'versionName': versionName},
+                'file': {'foo': 'foo', 'name': '/' + apkName, 'size': size},
+            },
+            index.convert_version(apk, metadata, 'repo'),
+        )

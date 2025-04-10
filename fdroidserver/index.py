@@ -501,7 +501,6 @@ def package_metadata(app, repodir):
     meta = {}
     for element in (
         "added",
-        # "binaries",
         "Categories",
         "Changelog",
         "IssueTracker",
@@ -664,10 +663,19 @@ def convert_version(version, app, repodir):
             if localized:
                 ver["whatsNew"] = localized
 
+    binaries = app.get("Binaries")
+    if binaries:
+        ver['binary'] = common.replace_binaries_vars(binaries, version)
+
+    whatsNew_not_set = True
     for build in builds:
-        if build['versionCode'] == version['versionCode'] and "whatsNew" in build:
-            ver["whatsNew"] = build["whatsNew"]
-            break
+        if build['versionCode'] == version['versionCode']:
+            binary = build.get('binary')
+            if binary:
+                ver['binary'] = common.replace_binaries_vars(binary, version)
+            if "whatsNew" in build and whatsNew_not_set:
+                ver["whatsNew"] = build["whatsNew"]
+                whatsNew_not_set = False
 
     return ver
 
@@ -898,7 +906,7 @@ def make_v1(apps, packages, repodir, repodict, requestsdict, signer_fingerprints
                 continue
             if k in ('Builds', 'metadatapath',
                      'ArchivePolicy', 'AutoName', 'AutoUpdateMode', 'MaintainerNotes',
-                     'Provides', 'Repo', 'RepoType', 'RequiresRoot',
+                     'Binaries', 'Provides', 'Repo', 'RepoType', 'RequiresRoot',
                      'UpdateCheckData', 'UpdateCheckIgnore', 'UpdateCheckMode',
                      'UpdateCheckName', 'NoSourceSince', 'VercodeOperation',
                      'summary', 'description', 'promoGraphic', 'screenshots', 'whatsNew',

@@ -3477,3 +3477,30 @@ class UnsafePermissionsTest(SetUpTearDownMixin, unittest.TestCase):
             fdroidserver.common.read_config()
             self.assertTrue('unsafe' not in lw.output[0])
             self.assertEqual(1, len(lw.output))
+
+
+class NoDepsTest(unittest.TestCase):
+    """Tests that do not need any setUp or tearDown."""
+
+    def test_replace_binaries_vars(self):
+        testvalue = 'v1.3$a'
+        build = fdroidserver.metadata.Build()
+        build.versionCode = 1
+        build.versionName = testvalue
+        self.assertEqual(
+            f'https://foo.com/app-{testvalue}.apk',
+            fdroidserver.common.replace_binaries_vars(
+                'https://foo.com/app-%v.apk', build
+            ),
+        )
+
+    def test_replace_build_vars(self):
+        testvalue = 'v1.3$a'
+        build = fdroidserver.metadata.Build()
+        build.commit = 'deadcafebeefbabe'
+        build.versionCode = 1
+        build.versionName = testvalue
+        self.assertEqual(
+            f'rm {testvalue}@1',
+            fdroidserver.common.replace_build_vars('rm $$VERSION$$@$$VERCODE$$', build),
+        )

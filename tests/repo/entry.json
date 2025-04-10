@@ -8,8 +8,8 @@
   },
   "index": {
     "name": "/index-v2.json",
-    "sha256": "f0912b64db80168ee807f43ab3470bb709b6659aee05ad63057dcbcd1c97dc5e",
-    "size": 55186,
+    "sha256": "27d6992e541bf4c3a2993a6848a616f2feabdfa50909ac6cb80d85eb8378aac3",
+    "size": 55534,
     "numPackages": 11
   },
   "diffs": {}
