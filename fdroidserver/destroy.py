@@ -38,6 +38,7 @@ from . import common
 
 
 def destroy(appid, vercode, virt_container_type):
+    logging.info(f"-- fdroid destroy {appid}:{vercode}")
     if virt_container_type == 'vagrant':
         common.vagrant_destroy(appid, vercode)
     elif virt_container_type == 'podman':

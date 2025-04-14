@@ -168,7 +168,7 @@ def main():
 
     try:
         appid, vercode = common.split_pkg_arg(options.__dict__['APPID:VERCODE'])
-        common.set_build_logging(appid, vercode)
+        common.set_build_logging(appid, vercode, reset=True)
         up(
             appid,
             vercode,
