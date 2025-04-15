@@ -33,6 +33,7 @@ import fdroidserver.vmprepare
 import fdroidserver.vmbuild
 import fdroidserver.pull
 import fdroidserver.destroy
+import fdroidserver.vmscanner
 
 
 def nextbuild(
@@ -56,18 +57,17 @@ def nextbuild(
         fdroidserver.fetchsrc.fetchsrc(appid, vercode)
         fdroidserver.push.vmpush(appid, vercode, virt_container_type, verbose)
         fdroidserver.vmprepare.vmprepare(appid, vercode, virt_container_type, verbose)
-        logging.info("TODO: implement scanner")
+        fdroidserver.vmscanner.vmscanner(appid, vercode, False, virt_container_type, verbose)
         fdroidserver.vmbuild.vmbuild(
             appid,
             vercode,
             virt_container_type=virt_container_type,
             verbose=verbose,
         )
-        logging.info("TODO: implement scanner --binary")
+        fdroidserver.vmscanner.vmscanner(appid, vercode, True, virt_container_type, verbose)
         fdroidserver.pull.vmpull(appid, vercode, virt_container_type, verbose)
     finally:
         if not skip_destroy:
-            logging.info(f"-- fdroid destroy {appid}:{vercode}")
             fdroidserver.destroy.destroy(appid, vercode, virt_container_type)
 
 
