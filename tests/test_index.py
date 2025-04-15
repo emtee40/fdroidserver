@@ -397,6 +397,26 @@ class IndexTest(unittest.TestCase):
                     common.get_first_signer_certificate(jarfile),
                 )
 
+    @patch('fdroidserver.index.make_v0', lambda a, b, c, d, e, f: None)
+    @patch('fdroidserver.index.make_website', lambda a, b, c: None)
+    def test_make_with_reproducibility_status_base_url(self):
+        os.chdir(self.testdir)
+        os.mkdir('repo')
+        os.mkdir('repo/icons')
+        os.mkdir('tmp')
+        Path('repo/icons/icon.png').write_text('PNG')
+        url = 'https://ver.foo.com/'
+        key = 'reproducibility_status_base_url'
+        common.config = None
+        common.write_config_file(f"""{key}: '{url}'""")
+        common.read_config()
+        self.assertEqual(common.config[key], url)
+        index.make({}, [], 'repo', False)
+        with open('repo/index-v2.json') as fp:
+            self.assertEqual(json.load(fp)['repo']['reproducibilityStatusBaseUrl'], url)
+        with open('repo/index-v1.json') as fp:
+            self.assertFalse('reproducibilityStatusBaseUrl' in json.load(fp)['repo'])
+
     def test_make_v0_repo_only(self):
         os.chdir(self.testdir)
         os.mkdir('repo')

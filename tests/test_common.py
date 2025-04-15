@@ -2872,6 +2872,13 @@ class CommonTest(SetUpTearDownMixin, unittest.TestCase):
             fdroidserver.common.read_config()['serverwebroot'],
         )
 
+    def test_config_reproducibility_status_base_url_str(self):
+        os.chdir(self.testdir)
+        url = 'https://ver.foo.com/'
+        key = 'reproducibility_status_base_url'
+        fdroidserver.common.write_config_file(f"""{key}: '{url}'""")
+        self.assertEqual(url, fdroidserver.common.read_config()[key])
+
     def test_expand_env_dict_fake_str(self):
         testvalue = '"{env: foo}"'
         self.assertEqual(testvalue, fdroidserver.common.expand_env_dict(testvalue))

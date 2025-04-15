@@ -696,6 +696,8 @@ def v2_repo(repodict, repodir, archive):
         repo["mirrors"] = repodict["mirrors"]
     if "webBaseUrl" in repodict:
         repo["webBaseUrl"] = repodict["webBaseUrl"]
+    if 'reproducibility_status_base_url' in common.config:
+        repo["reproducibilityStatusBaseUrl"] = common.config['reproducibility_status_base_url']
 
     repo["timestamp"] = repodict["timestamp"]
 
