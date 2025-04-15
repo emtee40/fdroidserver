@@ -173,6 +173,13 @@ def get_default_cachedir():
         return str(Path.home() / '.cache' / appname)
 
 
+# Set the default values for some of the config keys.
+#
+# This is an ancient data structure that initializes the config
+# settings.  Some of the defaults originate from here.  This should move
+# to more Pythonic data structures, so it is encouraged to remove
+# entries from here when it is possible.
+#
 # All paths in the config must be strings, never pathlib.Path instances
 default_config = {
     'sdk_path': "$ANDROID_HOME",
