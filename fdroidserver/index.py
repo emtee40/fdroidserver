@@ -670,20 +670,20 @@ def convert_version(version, app, repodir):
     return ver
 
 
-def v2_repo(repodict, repodir, archive):
+def v2_repo(repodict, archive):
     repo = {}
 
     repo["name"] = {DEFAULT_LOCALE: repodict["name"]}
     repo["description"] = {DEFAULT_LOCALE: repodict["description"]}
     repo["icon"] = {
-        DEFAULT_LOCALE: common.file_entry("%s/icons/%s" % (repodir, repodict["icon"]))
+        DEFAULT_LOCALE: common.file_entry("repo/icons/%s" % (repodict["icon"]))
     }
 
-    config = common.load_localized_config(CONFIG_CONFIG_NAME, repodir)
+    config = common.load_localized_config(CONFIG_CONFIG_NAME)
     if config:
         repo["name"] = config["archive" if archive else "repo"]["name"]
         repo["description"] = config["archive" if archive else "repo"]["description"]
-        repo["icon"] = config["archive" if archive else "repo"]["icon"]
+        repo["icon"] = config["repo"]["icon"]
 
     repo["address"] = repodict["address"]
     if "mirrors" in repodict:
@@ -693,15 +693,15 @@ def v2_repo(repodict, repodir, archive):
 
     repo["timestamp"] = repodict["timestamp"]
 
-    antiFeatures = common.load_localized_config(ANTIFEATURES_CONFIG_NAME, repodir)
+    antiFeatures = common.load_localized_config(ANTIFEATURES_CONFIG_NAME)
     if antiFeatures:
         repo[ANTIFEATURES_CONFIG_NAME] = antiFeatures
 
-    categories = common.load_localized_config(CATEGORIES_CONFIG_NAME, repodir)
+    categories = common.load_localized_config(CATEGORIES_CONFIG_NAME)
     if categories:
         repo[CATEGORIES_CONFIG_NAME] = categories
 
-    releaseChannels = common.load_localized_config(RELEASECHANNELS_CONFIG_NAME, repodir)
+    releaseChannels = common.load_localized_config(RELEASECHANNELS_CONFIG_NAME)
     if releaseChannels:
         repo[RELEASECHANNELS_CONFIG_NAME] = releaseChannels
 

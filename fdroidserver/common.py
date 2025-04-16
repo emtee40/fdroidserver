@@ -759,7 +759,7 @@ def file_entry(filename, hash_value=None):
     return meta
 
 
-def load_localized_config(name, repodir):
+def load_localized_config(name):
     """Load localized config files and put them into internal dict format.
 
     This will maintain the order as came from the data files, e.g
@@ -786,7 +786,7 @@ def load_localized_config(name, repodir):
                     if key not in ret[afname]:
                         ret[afname][key] = dict()
                     if key == "icon":
-                        icons_dir = os.path.join(repodir, 'icons')
+                        icons_dir = os.path.join('repo', 'icons')
                         if not os.path.exists(icons_dir):
                             os.makedirs(icons_dir, exist_ok=True)
                         shutil.copy(os.path.join("config", value), icons_dir)

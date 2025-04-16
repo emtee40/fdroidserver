@@ -2722,7 +2722,7 @@ class CommonTest(SetUpTearDownMixin, unittest.TestCase):
     def test_load_localized_config(self):
         """It should load"""
         antiFeatures = fdroidserver.common.load_localized_config(
-            ANTIFEATURES_CONFIG_NAME, 'repo'
+            ANTIFEATURES_CONFIG_NAME
         )
         self.assertEqual(
             [
@@ -2756,7 +2756,7 @@ class CommonTest(SetUpTearDownMixin, unittest.TestCase):
     def test_load_localized_config_categories(self):
         """It should load"""
         categories = fdroidserver.common.load_localized_config(
-            CATEGORIES_CONFIG_NAME, 'repo'
+            CATEGORIES_CONFIG_NAME
         )
         self.assertEqual(
             [
@@ -2777,21 +2777,21 @@ class CommonTest(SetUpTearDownMixin, unittest.TestCase):
         os.mkdir('config')
         Path('config/categories.yml').write_text('')
         with self.assertRaises(TypeError):
-            fdroidserver.common.load_localized_config(CATEGORIES_CONFIG_NAME, 'repo')
+            fdroidserver.common.load_localized_config(CATEGORIES_CONFIG_NAME)
 
     def test_load_localized_config_string(self):
         os.chdir(self.testdir)
         os.mkdir('config')
         Path('config/categories.yml').write_text('this is a string')
         with self.assertRaises(TypeError):
-            fdroidserver.common.load_localized_config(CATEGORIES_CONFIG_NAME, 'repo')
+            fdroidserver.common.load_localized_config(CATEGORIES_CONFIG_NAME)
 
     def test_load_localized_config_list(self):
         os.chdir(self.testdir)
         os.mkdir('config')
         Path('config/categories.yml').write_text('- System')
         with self.assertRaises(TypeError):
-            fdroidserver.common.load_localized_config(CATEGORIES_CONFIG_NAME, 'repo')
+            fdroidserver.common.load_localized_config(CATEGORIES_CONFIG_NAME)
 
     def test_config_type_check_config_yml_dict(self):
         fdroidserver.common.config_type_check('config.yml', dict())
