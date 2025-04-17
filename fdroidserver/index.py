@@ -102,7 +102,7 @@ def make(apps, apks, repodir, archive):
             repodict["webBaseUrl"] = common.config['archive_web_base_url']
         repo_section = os.path.basename(urllib.parse.urlparse(archive_url).path)
     else:
-        repodict['name'] = common.config['repo_name']
+        repodict['name'] = common.config['repo']['name']
         repodict['icon'] = common.config.get('repo_icon', common.default_config['repo_icon'])
         repodict['address'] = common.config['repo_url']
         if 'repo_web_base_url' in common.config:
@@ -1829,7 +1829,7 @@ def make_altstore(apps, apks, config, repodir, pretty=False):
 
         # prepare minimal altstore index
         idx = {
-            'name': config['repo_name'],
+            'name': config['repo']['name'],
             "apps": [],
             "news": [],
         }
