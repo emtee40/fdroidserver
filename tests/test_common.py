@@ -2417,6 +2417,73 @@ class CommonTest(SetUpTearDownMixin, unittest.TestCase):
         fdroidserver.common.fill_config_defaults(config)
         self.assertEqual({'r10e': r10e}, config['ndk_paths'])
 
+    def test_fill_localized_config_defaults_empty(self):
+        """"""
+        os.chdir(self.testdir)
+        config = dict()
+        fdroidserver.common.fill_localized_config_defaults(config)
+        self.assertEqual(
+            ('repo_name', 'repo_description', 'archive_name', 'archive_description'),
+            tuple(config.keys()),
+        )
+
+    def test_fill_localized_config_defaults_bad_key(self):
+        """"""
+        os.chdir(self.testdir)
+        config = dict()
+        os.mkdir('config')
+        with Path('config/config.yml').open('w') as fp:
+            yaml.dump({'repo': {'BADKEY': 'foo'}}, fp)
+        with self.assertRaises(FDroidException):
+            fdroidserver.common.fill_localized_config_defaults(config)
+
+    def test_fill_localized_config_defaults_only_localized(self):
+        """"""
+        v = 'testvalue'
+        returnv = {DEFAULT_LOCALE: v}
+        Path('config/config.yml').write_text(
+            textwrap.dedent(
+                f"""\
+                repo:
+                  name: {v}
+                archive:
+                  name: {v}
+                """
+            )
+        )
+        config = dict()
+        fdroidserver.common.fill_localized_config_defaults(config)
+        self.assertEqual(
+            {'repo': {'name': returnv}, 'archive': {'name': returnv}}, config
+        )
+
+    def test_fill_localized_config_defaults_global_override(self):
+        """A global key should override the specific localized dict."""
+        v = 'foo'
+        returnv = {DEFAULT_LOCALE: v}
+        Path('config/config.yml').write_text(
+            textwrap.dedent(
+                f"""\
+                repo:
+                  name: {v}
+                  description: {v}
+                archive:
+                  name: {v}
+                  description: {v}
+                """
+            )
+        )
+        config = {'repo_name': v}
+        fdroidserver.common.fill_localized_config_defaults(config)
+        self.assertEqual(
+            {
+                'archive': {'description': returnv, 'name': returnv},
+                'repo': {'description': returnv},
+                'repo_name': v,
+            },
+            config,
+        )
+
     def test_fill_config_defaults(self):
         """Test the auto-detection of NDKs installed in standard paths"""
         ndk_bundle = os.path.join(self.testdir, 'ndk-bundle')
