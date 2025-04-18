@@ -2801,6 +2801,28 @@ class CommonTest(SetUpTearDownMixin, unittest.TestCase):
         with self.assertRaises(TypeError):
             fdroidserver.common.load_localized_config(CATEGORIES_CONFIG_NAME)
 
+    def test_inline_localized_keys(self):
+        """Localized config can also be inline in config.yml."""
+        os.chdir(self.testdir)
+        v = 'foo'
+        config_yml = Path('config.yml').write_text(
+            textwrap.dedent(
+                f"""\
+                repo:
+                  name:
+                    {DEFAULT_LOCALE}: {v}
+                archive:
+                  name:
+                    {DEFAULT_LOCALE}: {v}
+                """
+            )
+        )
+        config = fdroidserver.common.read_config()
+        self.assertFalse('repo_name' in config)
+        self.assertEqual(v, config['repo']['name'][DEFAULT_LOCALE])
+        self.assertFalse('archive_name' in config)
+        self.assertEqual(v, config['archive']['name'][DEFAULT_LOCALE])
+
     def test_load_localized_config_repo_name_overrides(self):
         """The global keys should override the localized config."""
         os.chdir(self.testdir)

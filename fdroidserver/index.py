@@ -52,11 +52,12 @@ from . import common
 from . import metadata
 from . import signindex
 from fdroidserver.common import ANTIFEATURES_CONFIG_NAME, CATEGORIES_CONFIG_NAME, CONFIG_CONFIG_NAME, MIRRORS_CONFIG_NAME, RELEASECHANNELS_CONFIG_NAME, DEFAULT_LOCALE, FDroidPopen, FDroidPopenBytes, load_publish_signer_fingerprints
+from fdroidserver.update import METADATA_VERSION
 from fdroidserver._yaml import yaml
 from fdroidserver.exception import FDroidException, VerificationException
 
 
-def make(apps, apks, repodir, archive):
+def make(apps, apks, repodir):
     """Generate the repo index files.
 
     This requires properly initialized options and config objects.
@@ -69,13 +70,9 @@ def make(apps, apks, repodir, archive):
     apks
       list of apks to go into the index
     repodir
-      the repo directory
-    archive
-      True if this is the archive repo, False if it's the
-      main one.
-    """
-    from fdroidserver.update import METADATA_VERSION
+      the section of the repo, either 'repo' or 'archive'
 
+    """
     if not hasattr(common.options, 'nosign') or not common.options.nosign:
         common.assert_config_keystore(common.config)
 
@@ -84,33 +81,6 @@ def make(apps, apks, repodir, archive):
     sortedapps = collections.OrderedDict()
     for appid in sortedids:
         sortedapps[appid] = apps[appid]
-
-    repodict = collections.OrderedDict()
-    repodict['timestamp'] = datetime.now(timezone.utc)
-    repodict['version'] = METADATA_VERSION
-
-    if common.config['repo_maxage'] != 0:
-        repodict['maxage'] = common.config['repo_maxage']
-
-    if archive:
-        repodict['name'] = common.config['archive_name']
-        repodict['icon'] = common.config.get('archive_icon', common.default_config['repo_icon'])
-        repodict['description'] = common.config['archive_description']
-        archive_url = common.config.get('archive_url', common.config['repo_url'][:-4] + 'archive')
-        repodict['address'] = archive_url
-        if 'archive_web_base_url' in common.config:
-            repodict["webBaseUrl"] = common.config['archive_web_base_url']
-        repo_section = os.path.basename(urllib.parse.urlparse(archive_url).path)
-    else:
-        repodict['name'] = common.config['repo']['name']
-        repodict['icon'] = common.config.get('repo_icon', common.default_config['repo_icon'])
-        repodict['address'] = common.config['repo_url']
-        if 'repo_web_base_url' in common.config:
-            repodict["webBaseUrl"] = common.config['repo_web_base_url']
-        repodict['description'] = common.config['repo_description']
-        repo_section = os.path.basename(urllib.parse.urlparse(common.config['repo_url']).path)
-
-    add_mirrors_to_repodict(repo_section, repodict)
 
     requestsdict = collections.OrderedDict()
     for command in ('install', 'uninstall'):
@@ -127,11 +97,10 @@ def make(apps, apks, repodir, archive):
 
     signer_fingerprints = load_publish_signer_fingerprints()
 
+    repodict = build_repodict_from_config(common.config, repodir)
     make_v0(sortedapps, apks, repodir, repodict, requestsdict, signer_fingerprints)
     make_v1(sortedapps, apks, repodir, repodict, requestsdict, signer_fingerprints)
-    make_v2(
-        sortedapps, apks, repodir, repodict, requestsdict, signer_fingerprints, archive
-    )
+    make_v2(sortedapps, apks, repodir, repodict, requestsdict, signer_fingerprints)
     make_website(sortedapps, repodir, repodict)
     make_altstore(
         sortedapps,
@@ -670,28 +639,50 @@ def convert_version(version, app, repodir):
     return ver
 
 
-def v2_repo(repodict, archive):
-    repo = {}
+def build_repodict_from_config(config, repo_section='repo'):
+    """Build the index for this section using config.yml and localized config.
 
-    repo["name"] = {DEFAULT_LOCALE: repodict["name"]}
-    repo["description"] = {DEFAULT_LOCALE: repodict["description"]}
-    repo["icon"] = {
-        DEFAULT_LOCALE: common.file_entry("repo/icons/%s" % (repodict["icon"]))
+    The localizable keys can be optionally used in a filesystem layout
+    that fits into translation systems.
+
+    """
+    repo_section = os.path.basename(repo_section)
+    repo = {
+        'timestamp': datetime.now(timezone.utc),
+        'version': METADATA_VERSION,
     }
 
-    config = common.load_localized_config(CONFIG_CONFIG_NAME)
-    if config:
-        repo["name"] = config["archive" if archive else "repo"]["name"]
-        repo["description"] = config["archive" if archive else "repo"]["description"]
-        repo["icon"] = config["repo"]["icon"]
+    if config['repo_maxage'] != 0:
+        repo['maxage'] = config['repo_maxage']
 
-    repo["address"] = repodict["address"]
-    if "mirrors" in repodict:
-        repo["mirrors"] = repodict["mirrors"]
-    if "webBaseUrl" in repodict:
-        repo["webBaseUrl"] = repodict["webBaseUrl"]
+    if repo_section == 'repo':
+        repo['icon'] = config.get('repo_icon', common.default_config['repo_icon'])
+        repo['address'] = config['repo_url']
+        if 'repo_web_base_url' in config:
+            repo["webBaseUrl"] = config['repo_web_base_url']
+    else:
+        archive_url = config.get('archive_url', config['repo_url'][:-4] + 'archive')
+        repo['address'] = archive_url
+        if 'archive_web_base_url' in config:
+            repo["webBaseUrl"] = config['archive_web_base_url']
 
-    repo["timestamp"] = repodict["timestamp"]
+    for k, d in common.load_localized_config(CONFIG_CONFIG_NAME).items():
+        if k == repo_section:
+            for subk, v in d.items():
+                print(subk, v)
+                repo[subk] = v
+
+    # These keys in config.yml override the localized ones in config/**/config.yml
+    for k in ('name', 'icon', 'description'):
+        if f'{repo_section}_{k}' in config:
+            if repo_section not in config:
+                config[repo_section] = dict()
+            v = config.get(f'{repo_section}_{k}')
+            if not v:
+                continue
+            if k == 'icon':
+                v = common.file_entry(f"repo/icons/{v}")
+            config[repo_section][k] = {DEFAULT_LOCALE: v}
 
     antiFeatures = common.load_localized_config(ANTIFEATURES_CONFIG_NAME)
     if antiFeatures:
@@ -704,6 +695,8 @@ def v2_repo(repodict, archive):
     releaseChannels = common.load_localized_config(RELEASECHANNELS_CONFIG_NAME)
     if releaseChannels:
         repo[RELEASECHANNELS_CONFIG_NAME] = releaseChannels
+
+    add_mirrors_to_repodict(repo_section, repo)
 
     return repo
 
@@ -725,7 +718,7 @@ def make_v2(apps, packages, repodir, repodict, requestsdict, signer_fingerprints
         raise TypeError(repr(obj) + " is not JSON serializable")
 
     output = collections.OrderedDict()
-    output["repo"] = v2_repo(repodict, repodir, archive)
+    output["repo"] = repodict.copy()
     if requestsdict and (requestsdict["install"] or requestsdict["uninstall"]):
         output["repo"]["requests"] = requestsdict
 

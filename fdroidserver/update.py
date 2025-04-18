@@ -2771,7 +2771,7 @@ def main():
         output_status_stage(status_output, 'prepare_apps archive')
         archived_apps = prepare_apps(apps, archapks, repodirs[1])
         output_status_stage(status_output, 'index.make archive')
-        fdroidserver.index.make(archived_apps, archapks, repodirs[1], True)
+        fdroidserver.index.make(archived_apps, archapks, repodirs[1])
 
     output_status_stage(status_output, 'prepare_apps repo')
     repoapps = prepare_apps(apps, apks, repodirs[0])
@@ -2787,13 +2787,13 @@ def main():
             app_dict = dict()
             app_dict[appid] = app
             if os.path.isdir(repodir):
-                fdroidserver.index.make(app_dict, apks, repodir, False)
+                fdroidserver.index.make(app_dict, apks, repodir)
             else:
                 logging.info(_('Skipping index generation for {appid}').format(appid=appid))
         return
 
     # Make the index for the main repo...
-    fdroidserver.index.make(repoapps, apks, repodirs[0], False)
+    fdroidserver.index.make(repoapps, apks, repodirs[0])
 
     git_remote = config.get('binary_transparency_remote')
     if git_remote or os.path.isdir(os.path.join('binary_transparency', '.git')):

@@ -637,17 +637,6 @@ def read_config():
         if not config['archive_url'].endswith('/archive'):
             raise FDroidException(_('archive_url needs to end with /archive'))
 
-    for k, v in load_localized_config(CONFIG_CONFIG_NAME).items():
-        config[k] = v
-
-    # These keys in config.yml override the localized ones in config/**/config.yml
-    for section in ('repo', 'archive'):
-        for k in ('name', 'icon', 'description'):
-            if f'{section}_{k}' in config:
-                if section not in config:
-                    config[section] = dict()
-                config[section][k] = {DEFAULT_LOCALE: config.pop(f'{section}_{k}')}
-
     confignames_to_delete = set()
     for configname, dictvalue in config.items():
         if configname == 'java_paths':
