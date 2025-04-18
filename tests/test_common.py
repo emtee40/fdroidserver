@@ -34,6 +34,7 @@ from fdroidserver.common import (
     ANTIFEATURES_CONFIG_NAME,
     CATEGORIES_CONFIG_NAME,
     DEFAULT_LOCALE,
+    DEFAULT_REPO_ICON_NAME,
 )
 from fdroidserver.exception import (
     FDroidException,
@@ -2423,7 +2424,12 @@ class CommonTest(SetUpTearDownMixin, unittest.TestCase):
         config = dict()
         fdroidserver.common.fill_localized_config_defaults(config)
         self.assertEqual(
-            ('repo_name', 'repo_description', 'archive_name', 'archive_description'),
+            (
+                'repo_name',
+                'repo_description',
+                'archive_name',
+                'archive_description',
+            ),
             tuple(config.keys()),
         )
 
@@ -2479,6 +2485,7 @@ class CommonTest(SetUpTearDownMixin, unittest.TestCase):
             {
                 'archive': {'description': returnv, 'name': returnv},
                 'repo': {'description': returnv},
+                'repo_icon': DEFAULT_REPO_ICON_NAME,
                 'repo_name': v,
             },
             config,

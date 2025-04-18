@@ -105,6 +105,8 @@ FDROID_PATH = os.path.realpath(os.path.join(os.path.dirname(__file__), '..'))
 # There needs to be a default, and this is the most common for software.
 DEFAULT_LOCALE = 'en-US'
 
+DEFAULT_REPO_ICON_NAME = 'icon.png'
+
 # this is the build-tools version, aapt has a separate version that
 # has to be manually set in test_aapt_version()
 MINIMUM_AAPT_BUILD_TOOLS_VERSION = '26.0.0'
@@ -366,6 +368,49 @@ def _add_java_paths_to_config(pathlist, thisconfig):
             for p in [d, os.path.join(d, 'Contents', 'Home')]:
                 if os.path.exists(os.path.join(p, 'bin', 'javac')):
                     thisconfig['java_paths'][m.group(1)] = p
+
+
+def fill_localized_config_defaults(thisconfig):
+    msg = _("Set this in {key} in config.yml")
+    defaults = {
+        'repo': {
+            'name': msg.format(key='repo_name:'),
+            'description': _(
+                """This is a repository of apps to be used with F-Droid. Applications in this repository are either official binaries built by the original application developers, or are binaries built from source by the admin of f-droid.org using the tools on https://gitlab.com/fdroid."""
+            ),
+        },
+        'archive': {
+            'name': msg.format(key='archive_name:'),
+            'description': _(
+                'These are the apps that have been archived from the main repo.'
+            ),
+        },
+    }
+    badkeys = []
+    for repo_section, d in common.load_localized_config(CONFIG_CONFIG_NAME).items():
+        for k in d:
+            if k not in ('name', 'icon', 'description'):
+                badkeys.append(k)
+                continue
+            if f'{repo_section}_{k}' not in thisconfig:
+                v = d.get(k)
+                if not v:
+                    continue
+                if repo_section not in thisconfig:
+                    thisconfig[repo_section] = dict()
+                thisconfig[repo_section][k] = v
+    for repo_section, d in defaults.items():
+        sectiond = thisconfig.get(repo_section, dict())
+        for k in d:
+            global_key = f'{repo_section}_{k}'
+            if global_key not in thisconfig and not sectiond.get(k):
+                thisconfig[global_key] = defaults[repo_section][k]
+    if badkeys:
+        raise FDroidException(
+            _('Unknown entry {key} in {configname}').format(
+                key=', '.join(badkeys), configname=f'config/{CONFIG_CONFIG_NAME}.yml'
+            )
+        )
 
 
 def fill_config_defaults(thisconfig):
@@ -640,8 +685,10 @@ def read_config():
             for k, v in dictvalue.items():
                 new[str(k)] = v
             config[configname] = new
-        elif configname in ('ndk_paths', 'java_paths', 'char_limits', 'keyaliases', 'repo', 'archive'):
+        elif configname in ('ndk_paths', 'java_paths', 'char_limits', 'keyaliases'):
             continue
+        elif configname in ('repo', 'archive'):
+            pass            # TODO delete these if none of repo_name/repo_descrtpion exist
         elif isinstance(dictvalue, dict):
             for k, v in dictvalue.items():
                 if k == 'env':
