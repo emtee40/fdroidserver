@@ -105,6 +105,8 @@ FDROID_PATH = os.path.realpath(os.path.join(os.path.dirname(__file__), '..'))
 # There needs to be a default, and this is the most common for software.
 DEFAULT_LOCALE = 'en-US'
 
+DEFAULT_REPO_ICON_NAME = 'icon.png'
+
 # this is the build-tools version, aapt has a separate version that
 # has to be manually set in test_aapt_version()
 MINIMUM_AAPT_BUILD_TOOLS_VERSION = '26.0.0'
@@ -173,6 +175,13 @@ def get_default_cachedir():
         return str(Path.home() / '.cache' / appname)
 
 
+# Set the default values for some of the config keys.
+#
+# This is an ancient data structure that initializes the config
+# settings.  Some of the defaults originate from here.  This should move
+# to more Pythonic data structures, so it is encouraged to remove
+# entries from here when it is possible.
+#
 # All paths in the config must be strings, never pathlib.Path instances
 default_config = {
     'sdk_path': "$ANDROID_HOME",
@@ -204,11 +213,6 @@ default_config = {
     },
     'keyaliases': {},
     'repo_url': "https://MyFirstFDroidRepo.org/fdroid/repo",
-    'repo_name': "My First F-Droid Repo Demo",
-    'repo_icon': "icon.png",
-    'repo_description': _("""This is a repository of apps to be used with F-Droid. Applications in this repository are either official binaries built by the original application developers, or are binaries built from source by the admin of f-droid.org using the tools on https://gitlab.com/fdroid."""),  # type: ignore
-    'archive_name': 'My First F-Droid Archive Demo',
-    'archive_description': _('These are the apps that have been archived from the main repo.'),  # type: ignore
     'archive_older': 0,
     'git_mirror_size_limit': 10000000000,
     'scanner_signature_sources': ['suss'],
@@ -364,6 +368,49 @@ def _add_java_paths_to_config(pathlist, thisconfig):
             for p in [d, os.path.join(d, 'Contents', 'Home')]:
                 if os.path.exists(os.path.join(p, 'bin', 'javac')):
                     thisconfig['java_paths'][m.group(1)] = p
+
+
+def fill_localized_config_defaults(thisconfig):
+    msg = _("Set this in {key} in config.yml")
+    defaults = {
+        'repo': {
+            'name': msg.format(key='repo_name:'),
+            'description': _(
+                """This is a repository of apps to be used with F-Droid. Applications in this repository are either official binaries built by the original application developers, or are binaries built from source by the admin of f-droid.org using the tools on https://gitlab.com/fdroid."""
+            ),
+        },
+        'archive': {
+            'name': msg.format(key='archive_name:'),
+            'description': _(
+                'These are the apps that have been archived from the main repo.'
+            ),
+        },
+    }
+    badkeys = []
+    for repo_section, d in common.load_localized_config(CONFIG_CONFIG_NAME).items():
+        for k in d:
+            if k not in ('name', 'icon', 'description'):
+                badkeys.append(k)
+                continue
+            if f'{repo_section}_{k}' not in thisconfig:
+                v = d.get(k)
+                if not v:
+                    continue
+                if repo_section not in thisconfig:
+                    thisconfig[repo_section] = dict()
+                thisconfig[repo_section][k] = v
+    for repo_section, d in defaults.items():
+        sectiond = thisconfig.get(repo_section, dict())
+        for k in d:
+            global_key = f'{repo_section}_{k}'
+            if global_key not in thisconfig and not sectiond.get(k):
+                thisconfig[global_key] = defaults[repo_section][k]
+    if badkeys:
+        raise FDroidException(
+            _('Unknown entry {key} in {configname}').format(
+                key=', '.join(badkeys), configname=f'config/{CONFIG_CONFIG_NAME}.yml'
+            )
+        )
 
 
 def fill_config_defaults(thisconfig):
@@ -598,6 +645,7 @@ def read_config():
                                       'sun.security.pkcs11.SunPKCS11',
                                       '-providerArg', 'opensc-fdroid.cfg']
 
+    fill_localized_config_defaults(config)
     fill_config_defaults(config)
 
     if 'serverwebroot' in config:
@@ -639,6 +687,8 @@ def read_config():
             config[configname] = new
         elif configname in ('ndk_paths', 'java_paths', 'char_limits', 'keyaliases'):
             continue
+        elif configname in ('repo', 'archive'):
+            pass            # TODO delete these if none of repo_name/repo_descrtpion exist
         elif isinstance(dictvalue, dict):
             for k, v in dictvalue.items():
                 if k == 'env':
@@ -752,7 +802,7 @@ def file_entry(filename, hash_value=None):
     return meta
 
 
-def load_localized_config(name, repodir):
+def load_localized_config(name):
     """Load localized config files and put them into internal dict format.
 
     This will maintain the order as came from the data files, e.g
@@ -779,7 +829,7 @@ def load_localized_config(name, repodir):
                     if key not in ret[afname]:
                         ret[afname][key] = dict()
                     if key == "icon":
-                        icons_dir = os.path.join(repodir, 'icons')
+                        icons_dir = os.path.join('repo', 'icons')
                         if not os.path.exists(icons_dir):
                             os.makedirs(icons_dir, exist_ok=True)
                         shutil.copy(os.path.join("config", value), icons_dir)

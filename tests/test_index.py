@@ -28,7 +28,18 @@ class Options:
     verbose = False
 
 
-class IndexTest(unittest.TestCase):
+class SetUpTearDownMixin:
+    """A mixin with no tests in it for shared setUp and tearDown."""
+
+    def setUp(self):
+        self._td = mkdtemp()
+        self.testdir = self._td.name
+
+    def tearDown(self):
+        self._td.cleanup()
+
+
+class IndexTest(SetUpTearDownMixin, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         # TODO something should remove cls.index_v1_jar, but it was
@@ -49,11 +60,7 @@ class IndexTest(unittest.TestCase):
         signindex.config = config
         update.config = config
 
-        self._td = mkdtemp()
-        self.testdir = self._td.name
-
-    def tearDown(self):
-        self._td.cleanup()
+        super().setUp()
 
     def _sign_test_index_v1_jar(self):
         if not self.index_v1_jar.exists():
@@ -915,3 +922,52 @@ class AltstoreIndexTest(unittest.TestCase):
                     },
                     json.load(f),
                 )
+
+class LocalizedConfigTest(SetUpTearDownMixin, unittest.TestCase):
+    
+    def test_load_localized_config_repo_name_overrides(self):
+        """The global keys should override the localized config."""
+        os.chdir(self.testdir)
+        os.mkdir('repo')
+        os.mkdir('repo/icons')
+        Path('repo/icons/icon.png').write_text('PNG fake ')
+        v = 'foo'
+        Path('config.yml').write_text(f'repo_name: {v}\narchive_name: {v}\n')
+        os.mkdir('config')
+        localized_config = Path('config/config.yml')
+        with localized_config.open('w') as fp:
+            yaml.dump({'repo': {'name': 'SOMETHING ELSE'}}, fp)
+        config = common.read_config()
+        repodict = index.build_repodict_from_config(config)
+        print(repodict)
+        self.assertFalse('repo_name' in repodict)
+        self.assertEqual(v, config['repo']['name'][common.DEFAULT_LOCALE])
+        self.assertFalse('archive_name' in config)
+        self.assertEqual(v, config['archive']['name'][common.DEFAULT_LOCALE])
+
+    def test_load_localized_config_repo_archive_keys(self):
+        """Localized config repo_url/repo_name/archive_name should override defaults."""
+        os.chdir(self.testdir)
+        os.mkdir('config')
+        localized_config = Path('config/config.yml')
+        v = 'foo'
+        with localized_config.open('w') as fp:
+            yaml.dump({'repo': {'name': v}, 'archive': {'name': v}}, fp)
+        config = common.read_config()
+        self.assertFalse('repo_name' in config)
+        self.assertEqual(v, config['repo']['name'][common.DEFAULT_LOCALE])
+        self.assertFalse('archive_name' in config)
+        self.assertEqual(v, config['archive']['name'][common.DEFAULT_LOCALE])
+
+    def test_inline_localized_keys(self):
+        """Localized config can also be inline in config.yml."""
+        os.chdir(self.testdir)
+        config_yml = Path('config.yml')
+        v = 'foo'
+        with config_yml.open('w') as fp:
+            yaml.dump({'repo': {'name': v}, 'archive': {'name': v}}, fp)
+        config = common.read_config()
+        self.assertFalse('repo_name' in config)
+        self.assertEqual(v, config['repo']['name'][common.DEFAULT_LOCALE])
+        self.assertFalse('archive_name' in config)
+        self.assertEqual(v, config['archive']['name'][common.DEFAULT_LOCALE])

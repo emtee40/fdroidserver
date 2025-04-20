@@ -29,10 +29,19 @@ import fdroidserver.signindex
 import fdroidserver.common
 import fdroidserver.metadata
 from .shared_test_code import TmpCwd, mkdtemp, mkdir_testfiles
-from fdroidserver.common import ANTIFEATURES_CONFIG_NAME, CATEGORIES_CONFIG_NAME
 from fdroidserver._yaml import yaml, yaml_dumper, config_dump
-from fdroidserver.exception import FDroidException, VCSException,\
-    MetaDataException, VerificationException
+from fdroidserver.common import (
+    ANTIFEATURES_CONFIG_NAME,
+    CATEGORIES_CONFIG_NAME,
+    DEFAULT_LOCALE,
+    DEFAULT_REPO_ICON_NAME,
+)
+from fdroidserver.exception import (
+    FDroidException,
+    MetaDataException,
+    VCSException,
+    VerificationException,
+)
 from fdroidserver.looseversion import LooseVersion
 
 
@@ -2409,6 +2418,79 @@ class CommonTest(SetUpTearDownMixin, unittest.TestCase):
         fdroidserver.common.fill_config_defaults(config)
         self.assertEqual({'r10e': r10e}, config['ndk_paths'])
 
+    def test_fill_localized_config_defaults_empty(self):
+        """"""
+        os.chdir(self.testdir)
+        config = dict()
+        fdroidserver.common.fill_localized_config_defaults(config)
+        self.assertEqual(
+            (
+                'repo_name',
+                'repo_description',
+                'archive_name',
+                'archive_description',
+            ),
+            tuple(config.keys()),
+        )
+
+    def test_fill_localized_config_defaults_bad_key(self):
+        """"""
+        os.chdir(self.testdir)
+        config = dict()
+        os.mkdir('config')
+        with Path('config/config.yml').open('w') as fp:
+            yaml.dump({'repo': {'BADKEY': 'foo'}}, fp)
+        with self.assertRaises(FDroidException):
+            fdroidserver.common.fill_localized_config_defaults(config)
+
+    def test_fill_localized_config_defaults_only_localized(self):
+        """"""
+        v = 'testvalue'
+        returnv = {DEFAULT_LOCALE: v}
+        Path('config/config.yml').write_text(
+            textwrap.dedent(
+                f"""\
+                repo:
+                  name: {v}
+                archive:
+                  name: {v}
+                """
+            )
+        )
+        config = dict()
+        fdroidserver.common.fill_localized_config_defaults(config)
+        self.assertEqual(
+            {'repo': {'name': returnv}, 'archive': {'name': returnv}}, config
+        )
+
+    def test_fill_localized_config_defaults_global_override(self):
+        """A global key should override the specific localized dict."""
+        v = 'foo'
+        returnv = {DEFAULT_LOCALE: v}
+        Path('config/config.yml').write_text(
+            textwrap.dedent(
+                f"""\
+                repo:
+                  name: {v}
+                  description: {v}
+                archive:
+                  name: {v}
+                  description: {v}
+                """
+            )
+        )
+        config = {'repo_name': v}
+        fdroidserver.common.fill_localized_config_defaults(config)
+        self.assertEqual(
+            {
+                'archive': {'description': returnv, 'name': returnv},
+                'repo': {'description': returnv},
+                'repo_icon': DEFAULT_REPO_ICON_NAME,
+                'repo_name': v,
+            },
+            config,
+        )
+
     def test_fill_config_defaults(self):
         """Test the auto-detection of NDKs installed in standard paths"""
         ndk_bundle = os.path.join(self.testdir, 'ndk-bundle')
@@ -2722,7 +2804,7 @@ class CommonTest(SetUpTearDownMixin, unittest.TestCase):
     def test_load_localized_config(self):
         """It should load"""
         antiFeatures = fdroidserver.common.load_localized_config(
-            ANTIFEATURES_CONFIG_NAME, 'repo'
+            ANTIFEATURES_CONFIG_NAME
         )
         self.assertEqual(
             [
@@ -2756,7 +2838,7 @@ class CommonTest(SetUpTearDownMixin, unittest.TestCase):
     def test_load_localized_config_categories(self):
         """It should load"""
         categories = fdroidserver.common.load_localized_config(
-            CATEGORIES_CONFIG_NAME, 'repo'
+            CATEGORIES_CONFIG_NAME
         )
         self.assertEqual(
             [
@@ -2777,21 +2859,72 @@ class CommonTest(SetUpTearDownMixin, unittest.TestCase):
         os.mkdir('config')
         Path('config/categories.yml').write_text('')
         with self.assertRaises(TypeError):
-            fdroidserver.common.load_localized_config(CATEGORIES_CONFIG_NAME, 'repo')
+            fdroidserver.common.load_localized_config(CATEGORIES_CONFIG_NAME)
 
     def test_load_localized_config_string(self):
         os.chdir(self.testdir)
         os.mkdir('config')
         Path('config/categories.yml').write_text('this is a string')
         with self.assertRaises(TypeError):
-            fdroidserver.common.load_localized_config(CATEGORIES_CONFIG_NAME, 'repo')
+            fdroidserver.common.load_localized_config(CATEGORIES_CONFIG_NAME)
 
     def test_load_localized_config_list(self):
         os.chdir(self.testdir)
         os.mkdir('config')
         Path('config/categories.yml').write_text('- System')
         with self.assertRaises(TypeError):
-            fdroidserver.common.load_localized_config(CATEGORIES_CONFIG_NAME, 'repo')
+            fdroidserver.common.load_localized_config(CATEGORIES_CONFIG_NAME)
+
+    def test_inline_localized_keys(self):
+        """Localized config can also be inline in config.yml."""
+        os.chdir(self.testdir)
+        v = 'foo'
+        config_yml = Path('config.yml').write_text(
+            textwrap.dedent(
+                f"""\
+                repo:
+                  name:
+                    {DEFAULT_LOCALE}: {v}
+                archive:
+                  name:
+                    {DEFAULT_LOCALE}: {v}
+                """
+            )
+        )
+        config = fdroidserver.common.read_config()
+        self.assertFalse('repo_name' in config)
+        self.assertEqual(v, config['repo']['name'][DEFAULT_LOCALE])
+        self.assertFalse('archive_name' in config)
+        self.assertEqual(v, config['archive']['name'][DEFAULT_LOCALE])
+
+    def test_load_localized_config_repo_name_overrides(self):
+        """The global keys should override the localized config."""
+        os.chdir(self.testdir)
+        v = 'foo'
+        Path('config.yml').write_text(f'repo_name: {v}\narchive_name: {v}\n')
+        os.mkdir('config')
+        localized_config = Path('config/config.yml')
+        with localized_config.open('w') as fp:
+            yaml.dump({'repo': {'name': 'SOMETHING ELSE'}}, fp)
+        config = fdroidserver.common.read_config()
+        self.assertFalse('repo_name' in config)
+        self.assertEqual(v, config['repo']['name'][DEFAULT_LOCALE])
+        self.assertFalse('archive_name' in config)
+        self.assertEqual(v, config['archive']['name'][DEFAULT_LOCALE])
+
+    def test_load_localized_config_repo_archive_keys(self):
+        """Localized config repo_url/repo_name/archive_name should override defaults."""
+        os.chdir(self.testdir)
+        os.mkdir('config')
+        localized_config = Path('config/config.yml')
+        v = 'foo'
+        with localized_config.open('w') as fp:
+            yaml.dump({'repo': {'name': v}, 'archive': {'name': v}}, fp)
+        config = fdroidserver.common.read_config()
+        self.assertFalse('repo_name' in config)
+        self.assertEqual(v, config['repo']['name'][DEFAULT_LOCALE])
+        self.assertFalse('archive_name' in config)
+        self.assertEqual(v, config['archive']['name'][DEFAULT_LOCALE])
 
     def test_config_type_check_config_yml_dict(self):
         fdroidserver.common.config_type_check('config.yml', dict())

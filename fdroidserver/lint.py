@@ -305,7 +305,7 @@ def load_antiFeatures_config():
     global ANTIFEATURES_KEYS, ANTIFEATURES_PATTERN
     k = common.ANTIFEATURES_CONFIG_NAME
     if not ANTIFEATURES_KEYS or k not in common.config:
-        common.config[k] = common.load_localized_config(k, 'repo')
+        common.config[k] = common.load_localized_config(k)
         ANTIFEATURES_KEYS = sorted(common.config[k].keys())
         ANTIFEATURES_PATTERN = ','.join(ANTIFEATURES_KEYS)
 
@@ -318,7 +318,7 @@ def load_categories_config():
         if config and k in config:
             CATEGORIES_KEYS = config[k]
         else:
-            config[k] = common.load_localized_config(k, 'repo')
+            config[k] = common.load_localized_config(k)
             CATEGORIES_KEYS = list(config[k].keys())
 
 
