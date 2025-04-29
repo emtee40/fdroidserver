@@ -390,7 +390,7 @@ class PopenWithLogging(subprocess.Popen):
             self.stdin.close()
 
         # interval for checking in on output/return code of subprocess
-        POLL_TIMEOUT=500  # in milliseconds
+        POLL_TIMEOUT = 500  # in milliseconds
         self.stdout_buf = ""
         self.stderr_buf = ""
         while True:
@@ -408,6 +408,19 @@ class PopenWithLogging(subprocess.Popen):
 
             if self.poll() is not None:
                 break
+
+        # Read any remaining output after the subprocess has finished
+        for fd in (self.stdout, self.stderr):
+            while True:
+                line = fd.readline()
+                if not line:
+                    break
+                if fd == self.stdout:
+                    logging.info(line.strip())
+                    self.stdout_buf += line
+                else:
+                    logging.error(line.strip())
+                    self.stderr_buf += line
 
         return self.returncode
 
