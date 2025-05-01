@@ -30,7 +30,7 @@ def vmscanner(
     appid, vercode, binary=False, virt_container_type="vagrant", verbose=False
 ):
     logging.info(f"-- fdroid vmscanner {appid}:{vercode}")
-    cmd = ["/home/vagrant/fdroidserver/fdroid", "scanner", "--exit-code", "--refresh"]
+    cmd = ["/home/vagrant/fdroidserver/fdroid", "scanner", "--exit-code", "--refresh", "--skip-vcs-fetch"]
     if verbose:
         cmd.append("--verbose")
 
