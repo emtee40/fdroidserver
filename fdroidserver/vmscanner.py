@@ -33,8 +33,11 @@ def vmscanner(
     cmd = ["/home/vagrant/fdroidserver/fdroid", "scanner", "--exit-code", "--refresh"]
     if verbose:
         cmd.append("--verbose")
+
     if binary:
         cmd.append(f'unsigned/{ appid }_{ vercode }.apk')
+    else:
+        cmd.append(f'{appid}:{vercode}')
     fdroidserver.common.inside_exec(
         appid,
         vercode,
