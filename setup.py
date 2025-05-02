@@ -101,7 +101,6 @@ setup(
         'oscrypto',
         'paramiko',
         'Pillow',
-        'apache-libcloud >= 0.14.1',
         'puremagic',
         'pycountry ; sys_platform=="darwin"',
         'python-vagrant',
