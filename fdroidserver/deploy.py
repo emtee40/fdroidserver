@@ -18,7 +18,6 @@
 
 import sys
 import glob
-import hashlib
 import json
 import os
 import re
@@ -104,9 +103,7 @@ def update_awsbucket(repo_section, is_index_only=False, verbose=False, quiet=Fal
 
     Requires AWS credentials set in config.yml: awsaccesskeyid, awssecretkey
     """
-    logging.debug(
-        f'''Syncing "{repo_section}" to S3 bucket "{config['awsbucket']}"'''
-    )
+    logging.debug(f'''Syncing "{repo_section}" to S3 bucket "{config['awsbucket']}"''')
     update_remote_storage_with_rclone(repo_section, is_index_only, verbose, quiet)
 
 
@@ -124,7 +121,7 @@ def update_remote_storage_with_rclone(
     the new path will be bucket_name/fdroid/repo where bucket_name
     will be a folder
 
-    Better than the s3cmd command as it does the syncing in one command
+    Better than the s3cmd command as it does the syncing in one go
     Check https://rclone.org/docs/#config-config-file (optional config file)
     """
     logging.debug(_('Using rclone to sync with: {url}').format(url=config['awsbucket']))
