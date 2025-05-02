@@ -197,7 +197,6 @@ class DeployTest(unittest.TestCase):
 
         fdroidserver.deploy.config = {
             'awsbucket': 'test_bucket_folder',
-            'rclone': True,
             'rclone_config': 'test_local_config',
         }
         fdroidserver.deploy.update_remote_storage_with_rclone('repo')
