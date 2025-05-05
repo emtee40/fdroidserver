@@ -4,7 +4,6 @@ import difflib
 import git
 import glob
 import importlib
-import inspect
 import json
 import logging
 import os
@@ -17,7 +16,6 @@ import tempfile
 import time
 import unittest
 import textwrap
-import yaml
 import gzip
 from argparse import ArgumentParser
 from datetime import datetime, timezone
@@ -30,8 +28,9 @@ import fdroidserver
 import fdroidserver.signindex
 import fdroidserver.common
 import fdroidserver.metadata
-from .testcommon import TmpCwd, mkdtemp
+from .shared_test_code import TmpCwd, mkdtemp, mkdir_testfiles
 from fdroidserver.common import ANTIFEATURES_CONFIG_NAME, CATEGORIES_CONFIG_NAME
+from fdroidserver._yaml import yaml, yaml_dumper, config_dump
 from fdroidserver.exception import FDroidException, VCSException,\
     MetaDataException, VerificationException
 from fdroidserver.looseversion import LooseVersion
@@ -46,33 +45,55 @@ def _mock_common_module_options_instance():
     fdroidserver.common.options.verbose = False
 
 
-class CommonTest(unittest.TestCase):
-    '''fdroidserver/common.py'''
+class SetUpTearDownMixin:
+    """A mixin with no tests in it for shared setUp and tearDown."""
 
     def setUp(self):
         logging.basicConfig(level=logging.DEBUG)
         logger = logging.getLogger('androguard.axml')
         logger.setLevel(logging.INFO)  # tame the axml debug messages
-        self.tmpdir = os.path.abspath(os.path.join(basedir, '..', '.testfiles'))
-        if not os.path.exists(self.tmpdir):
-            os.makedirs(self.tmpdir)
         os.chdir(basedir)
+
+        self.verbose = '-v' in sys.argv or '--verbose' in sys.argv
+        fdroidserver.common.set_console_logging(self.verbose)
 
         # these are declared as None at the top of the module file
         fdroidserver.common.config = None
         fdroidserver.common.options = None
         fdroidserver.metadata.srclibs = None
 
-        self._td = mkdtemp()
-        self.testdir = self._td.name
+        self.testdir = mkdir_testfiles(basedir, self)
 
     def tearDown(self):
         fdroidserver.common.config = None
         fdroidserver.common.options = None
         os.chdir(basedir)
-        self._td.cleanup()
-        if os.path.exists(self.tmpdir):
-            shutil.rmtree(self.tmpdir)
+        if os.path.exists(self.testdir):
+            shutil.rmtree(self.testdir)
+
+
+class CommonTest(SetUpTearDownMixin, unittest.TestCase):
+    '''fdroidserver/common.py'''
+
+    def test_yaml_1_2(self):
+        """Return a ruamel.yaml instance that supports YAML 1.2
+
+        There should be no "Norway Problem", and other things like this:
+        https://yaml.org/spec/1.2.2/ext/changes/
+
+        YAML 1.2 says "underlines _ cannot be used within numerical
+        values", but ruamel.yaml seems to ignore that. 1_0 should be a
+        string, but it is read as a 10.
+
+        """
+        os.chdir(self.testdir)
+        yaml12file = Path('YAML 1.2.yml')
+        yaml12file.write_text('[true, no, 0b010, 010, 0o10, "\\/"]', encoding='utf-8')
+        with yaml12file.open() as fp:
+            self.assertEqual(
+                [True, 'no', 2, 10, 8, '/'],
+                yaml.load(fp),
+            )
 
     def test_parse_human_readable_size(self):
         for k, v in (
@@ -151,7 +172,7 @@ class CommonTest(unittest.TestCase):
                 print('no build-tools found: ' + build_tools)
 
     def test_find_java_root_path(self):
-        os.chdir(self.tmpdir)
+        os.chdir(self.testdir)
 
         all_pathlists = [
             (
@@ -190,6 +211,7 @@ class CommonTest(unittest.TestCase):
             fdroidserver.common._add_java_paths_to_config(pathlist, config)
             self.assertEqual(config['java_paths']['8'], choice[1:])
 
+    @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
     def test_is_debuggable_or_testOnly(self):
         config = dict()
         fdroidserver.common.fill_config_defaults(config)
@@ -283,11 +305,11 @@ class CommonTest(unittest.TestCase):
 
         shutil.copytree(
             os.path.join(basedir, 'source-files'),
-            os.path.join(self.tmpdir, 'source-files'),
+            os.path.join(self.testdir, 'source-files'),
         )
 
         fdroidclient_testdir = os.path.join(
-            self.tmpdir, 'source-files', 'fdroid', 'fdroidclient'
+            self.testdir, 'source-files', 'fdroid', 'fdroidclient'
         )
 
         config = dict()
@@ -398,7 +420,7 @@ class CommonTest(unittest.TestCase):
     def test_prepare_sources_refresh(self):
         _mock_common_module_options_instance()
         packageName = 'org.fdroid.ci.test.app'
-        os.chdir(self.tmpdir)
+        os.chdir(self.testdir)
         os.mkdir('build')
         os.mkdir('metadata')
 
@@ -414,9 +436,9 @@ class CommonTest(unittest.TestCase):
         metadata['RepoType'] = 'git'
         metadata['Repo'] = git_url
         with open(os.path.join('metadata', packageName + '.yml'), 'w') as fp:
-            yaml.dump(metadata, fp)
+            yaml_dumper.dump(metadata, fp)
 
-        gitrepo = os.path.join(self.tmpdir, 'build', packageName)
+        gitrepo = os.path.join(self.testdir, 'build', packageName)
         vcs0 = fdroidserver.common.getvcs('git', git_url, gitrepo)
         vcs0.gotorevision('0.3', refresh=True)
         vcs1 = fdroidserver.common.getvcs('git', git_url, gitrepo)
@@ -485,18 +507,15 @@ class CommonTest(unittest.TestCase):
         fdroidserver.signindex.config = config
 
         sourcedir = os.path.join(basedir, 'signindex')
-        with tempfile.TemporaryDirectory(
-            prefix=inspect.currentframe().f_code.co_name, dir=self.tmpdir
-        ) as testsdir:
-            for f in ('testy.jar', 'guardianproject.jar'):
-                sourcefile = os.path.join(sourcedir, f)
-                testfile = os.path.join(testsdir, f)
-                shutil.copy(sourcefile, testsdir)
-                fdroidserver.signindex.sign_jar(testfile, use_old_algs=True)
-                # these should be resigned, and therefore different
-                self.assertNotEqual(
-                    open(sourcefile, 'rb').read(), open(testfile, 'rb').read()
-                )
+        for f in ('testy.jar', 'guardianproject.jar'):
+            sourcefile = os.path.join(sourcedir, f)
+            testfile = os.path.join(self.testdir, f)
+            shutil.copy(sourcefile, self.testdir)
+            fdroidserver.signindex.sign_jar(testfile, use_old_algs=True)
+            # these should be resigned, and therefore different
+            self.assertNotEqual(
+                open(sourcefile, 'rb').read(), open(testfile, 'rb').read()
+            )
 
     def test_verify_apk_signature(self):
         _mock_common_module_options_instance()
@@ -595,7 +614,7 @@ class CommonTest(unittest.TestCase):
         shutil.copy(sourceapk, copyapk)
         self.assertTrue(fdroidserver.common.verify_apk_signature(copyapk))
         self.assertIsNone(
-            fdroidserver.common.verify_apks(sourceapk, copyapk, self.tmpdir)
+            fdroidserver.common.verify_apks(sourceapk, copyapk, self.testdir)
         )
 
         unsignedapk = os.path.join(self.testdir, 'urzip-unsigned.apk')
@@ -605,7 +624,7 @@ class CommonTest(unittest.TestCase):
                     if not info.filename.startswith('META-INF/'):
                         testapk.writestr(info, apk.read(info.filename))
         self.assertIsNone(
-            fdroidserver.common.verify_apks(sourceapk, unsignedapk, self.tmpdir)
+            fdroidserver.common.verify_apks(sourceapk, unsignedapk, self.testdir)
         )
 
         twosigapk = os.path.join(self.testdir, 'urzip-twosig.apk')
@@ -618,7 +637,7 @@ class CommonTest(unittest.TestCase):
                         testapk.writestr(info.filename, otherapk.read(info.filename))
         otherapk.close()
         self.assertFalse(fdroidserver.common.verify_apk_signature(twosigapk))
-        self.assertIsNone(fdroidserver.common.verify_apks(sourceapk, twosigapk, self.tmpdir))
+        self.assertIsNone(fdroidserver.common.verify_apks(sourceapk, twosigapk, self.testdir))
 
     def test_get_certificate_with_chain_sandisk(self):
         """Test that APK signatures with a cert chain are parsed like apksigner.
@@ -642,65 +661,59 @@ class CommonTest(unittest.TestCase):
         )
 
     def test_write_to_config(self):
-        with tempfile.TemporaryDirectory() as tmpPath:
-            cfgPath = os.path.join(tmpPath, 'config.py')
-            with open(cfgPath, 'w') as f:
-                f.write(
-                    textwrap.dedent(
-                        """\
+        """Test that config items can be added without messing up config.yml.
+
+        The '_orig' key are where the original string values of paths
+        are stored.  Paths have tilde expansion and env vars replaced
+        in fill_config_defaults().
+
+        """
+        os.chdir(self.testdir)
+        fdroidserver.common.write_config_file(
+            textwrap.dedent(
+                """\
+                # abc
+                # test: 'example value'
+                a_path: ~/android-sdk
+
+                # comment
+                do_not_touch: good value
+                a_path: "!!!"
+
+                key: "123"    # inline"""
+            )
+        )
+
+        config = {'key': 111, 'a_path_orig': '~/android-sdk'}
+        fdroidserver.common.write_to_config(config, 'key')
+        fdroidserver.common.write_to_config(config, 'a_path')
+        fdroidserver.common.write_to_config(config, 'test', value='test value')
+        fdroidserver.common.write_to_config(config, 'new_key', value='new')
+
+        with open(fdroidserver.common.CONFIG_FILE) as fp:
+            self.assertEqual(
+                fp.read(),
+                textwrap.dedent(
+                    """\
                     # abc
-                    # test = 'example value'
-                    default_me= '%%%'
+                    test: test value
+                    a_path: ~/android-sdk
 
                     # comment
-                    do_not_touch = "good value"
-                    default_me="!!!"
+                    do_not_touch: good value
 
-                    key="123"    # inline"""
-                    )
-                )
-
-            cfg = {'key': '111', 'default_me_orig': 'orig'}
-            fdroidserver.common.write_to_config(cfg, 'key', config_file=cfgPath)
-            fdroidserver.common.write_to_config(cfg, 'default_me', config_file=cfgPath)
-            fdroidserver.common.write_to_config(cfg, 'test', value='test value', config_file=cfgPath)
-            fdroidserver.common.write_to_config(cfg, 'new_key', value='new', config_file=cfgPath)
-
-            with open(cfgPath, 'r') as f:
-                self.assertEqual(
-                    f.read(),
-                    textwrap.dedent(
-                        """\
-                    # abc
-                    test = 'test value'
-                    default_me = 'orig'
-
-                    # comment
-                    do_not_touch = "good value"
-
-                    key = "111"    # inline
-
-                    new_key = "new"
+                    key: 111
+                    new_key: new
                     """
-                    ),
-                )
+                ),
+            )
 
     def test_write_to_config_when_empty(self):
-        with tempfile.TemporaryDirectory() as tmpPath:
-            cfgPath = os.path.join(tmpPath, 'config.py')
-            with open(cfgPath, 'w') as f:
-                pass
-            fdroidserver.common.write_to_config({}, 'key', 'val', cfgPath)
-            with open(cfgPath, 'r') as f:
-                self.assertEqual(
-                    f.read(),
-                    textwrap.dedent(
-                        """\
-
-                key = "val"
-                """
-                    ),
-                )
+        os.chdir(self.testdir)
+        config_yml = Path(fdroidserver.common.CONFIG_FILE)
+        config_yml.write_text('', encoding='utf-8')
+        fdroidserver.common.write_to_config({}, 'key', 'val')
+        self.assertEqual(config_yml.read_text(), 'key: val\n')
 
     def test_apk_name_regex(self):
         good = [
@@ -766,6 +779,7 @@ class CommonTest(unittest.TestCase):
         for name in bad:
             self.assertIsNone(fdroidserver.common.STANDARD_FILE_NAME_REGEX.match(name))
 
+    @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
     def test_apk_signer_fingerprint(self):
 
         # fingerprints fetched with: keytool -printcert -file ____.RSA
@@ -780,17 +794,6 @@ class CommonTest(unittest.TestCase):
             self.assertEqual(keytoolcertfingerprint,
                              fdroidserver.common.apk_signer_fingerprint(apkfile))
 
-    def test_apk_signer_fingerprint_short(self):
-
-        # fingerprints fetched with: keytool -printcert -file ____.RSA
-        testapks = (('repo/obb.main.oldversion_1444412523.apk', '818e469'),
-                    ('repo/obb.main.twoversions_1101613.apk', '32a2362'),
-                    ('repo/obb.main.twoversions_1101617.apk', '32a2362'))
-
-        for apkfile, keytoolcertfingerprint in testapks:
-            self.assertEqual(keytoolcertfingerprint,
-                             fdroidserver.common.apk_signer_fingerprint_short(apkfile))
-
     def test_find_apksigner_system_package_default_path(self):
         """apksigner should be automatically used from the PATH"""
         usr_bin_apksigner = '/usr/bin/apksigner'
@@ -804,14 +807,14 @@ class CommonTest(unittest.TestCase):
 
     def test_find_apksigner_config_overrides(self):
         """apksigner should come from config before any auto-detection"""
-        os.chdir(self.tmpdir)
-        android_home = os.path.join(self.tmpdir, 'ANDROID_HOME')
+        os.chdir(self.testdir)
+        android_home = os.path.join(self.testdir, 'ANDROID_HOME')
         do_not_use = os.path.join(android_home, 'build-tools', '30.0.3', 'apksigner')
         os.makedirs(os.path.dirname(do_not_use))
         with open(do_not_use, 'w') as fp:
             fp.write('#!/bin/sh\ndate\n')
         os.chmod(do_not_use, 0o0755)  # nosec B103
-        apksigner = os.path.join(self.tmpdir, 'apksigner')
+        apksigner = os.path.join(self.testdir, 'apksigner')
         config = {'apksigner': apksigner}
         with mock.patch.dict(os.environ, clear=True):
             os.environ['ANDROID_HOME'] = android_home
@@ -821,13 +824,13 @@ class CommonTest(unittest.TestCase):
 
     def test_find_apksigner_prefer_path(self):
         """apksigner should come from PATH before ANDROID_HOME"""
-        os.chdir(self.tmpdir)
-        apksigner = os.path.join(self.tmpdir, 'apksigner')
+        os.chdir(self.testdir)
+        apksigner = os.path.join(self.testdir, 'apksigner')
         with open(apksigner, 'w') as fp:
             fp.write('#!/bin/sh\ndate\n')
         os.chmod(apksigner, 0o0755)  # nosec B103
 
-        android_home = os.path.join(self.tmpdir, 'ANDROID_HOME')
+        android_home = os.path.join(self.testdir, 'ANDROID_HOME')
         do_not_use = os.path.join(android_home, 'build-tools', '30.0.3', 'apksigner')
         os.makedirs(os.path.dirname(do_not_use))
         with open(do_not_use, 'w') as fp:
@@ -843,8 +846,8 @@ class CommonTest(unittest.TestCase):
 
     def test_find_apksigner_prefer_newest(self):
         """apksigner should be the newest available in ANDROID_HOME"""
-        os.chdir(self.tmpdir)
-        android_home = os.path.join(self.tmpdir, 'ANDROID_HOME')
+        os.chdir(self.testdir)
+        android_home = os.path.join(self.testdir, 'ANDROID_HOME')
 
         apksigner = os.path.join(android_home, 'build-tools', '30.0.3', 'apksigner')
         os.makedirs(os.path.dirname(apksigner))
@@ -866,7 +869,7 @@ class CommonTest(unittest.TestCase):
 
     def test_find_apksigner_system_package_android_home(self):
         """Test that apksigner v30 or newer is found"""
-        os.chdir(self.tmpdir)
+        os.chdir(self.testdir)
         android_home = os.getenv('ANDROID_HOME')
         if not android_home or not os.path.isdir(android_home):
             self.skipTest('SKIPPING since ANDROID_HOME (%s) is not a dir!' % android_home)
@@ -893,6 +896,7 @@ class CommonTest(unittest.TestCase):
                 os.path.dirname(os.path.dirname(config.get('apksigner'))),
             )
 
+    @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
     def test_sign_apk(self):
         _mock_common_module_options_instance()
         config = fdroidserver.common.read_config()
@@ -1020,6 +1024,8 @@ class CommonTest(unittest.TestCase):
         config = fdroidserver.common.read_config()
         if 'apksigner' not in config:
             self.skipTest('SKIPPING test_resign_apk, apksigner not installed!')
+        if sys.byteorder == 'big':
+            self.skipTest('SKIPPING androguard is not ported to big-endian')
 
         config['keyalias'] = 'sova'
         config['keystorepass'] = 'r9aquRHYoI8+dYz6jKrLntQ5/NJNASFBacJh7Jv2BlI='
@@ -1028,7 +1034,7 @@ class CommonTest(unittest.TestCase):
         fdroidserver.common.config = config
         fdroidserver.signindex.config = config
 
-        os.chdir(self.tmpdir)
+        os.chdir(self.testdir)
         os.mkdir('unsigned')
         os.mkdir('repo')
 
@@ -1052,6 +1058,7 @@ class CommonTest(unittest.TestCase):
                 fdroidserver.common.get_first_signer_certificate(resign)
             )
 
+    @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
     def test_get_apk_id(self):
         config = dict()
         fdroidserver.common.fill_config_defaults(config)
@@ -1104,29 +1111,33 @@ class CommonTest(unittest.TestCase):
                 self.assertEqual(versionCode, vc, 'aapt versionCode parsing failed for ' + apkfilename)
                 self.assertEqual(versionName, vn, 'aapt versionName parsing failed for ' + apkfilename)
 
+    @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
     def test_get_apk_id_bad_apk(self):
         """get_apk_id should never return None on error, only raise exceptions"""
         with self.assertRaises(KeyError):
             fdroidserver.common.get_apk_id('Norway_bouvet_europe_2.obf.zip')
-        shutil.copy('Norway_bouvet_europe_2.obf.zip', self.tmpdir)
-        os.chdir(self.tmpdir)
+        shutil.copy('Norway_bouvet_europe_2.obf.zip', self.testdir)
+        os.chdir(self.testdir)
         with ZipFile('Norway_bouvet_europe_2.obf.zip', 'a') as zipfp:
             zipfp.writestr('AndroidManifest.xml', 'not a manifest')
         with self.assertRaises(KeyError):
             fdroidserver.common.get_apk_id('Norway_bouvet_europe_2.obf.zip')
 
+    @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
     def test_get_apk_id_bad_path(self):
         with self.assertRaises(FDroidException):
             fdroidserver.common.get_apk_id('nope')
 
+    @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
     def test_get_apk_id_api_call(self):
         self.assertEqual(
             ('info.guardianproject.urzip', 100, '0.1'),
             fdroidserver.common.get_apk_id('urzip.apk'),
         )
 
+    @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
     def test_get_apk_id_bad_zip(self):
-        os.chdir(self.tmpdir)
+        os.chdir(self.testdir)
         badzip = 'badzip.apk'
         with open(badzip, 'w') as fp:
             fp.write('not a ZIP')
@@ -1177,6 +1188,7 @@ class CommonTest(unittest.TestCase):
             nc = fdroidserver.common.get_native_code(apkfilename)
             self.assertEqual(native_code, nc)
 
+    @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
     def test_get_sdkversions_androguard(self):
         """This is a sanity test that androguard isn't broken"""
 
@@ -1542,9 +1554,9 @@ class CommonTest(unittest.TestCase):
     def test_remove_signing_keys(self):
         shutil.copytree(
             os.path.join(basedir, 'source-files'),
-            os.path.join(self.tmpdir, 'source-files'),
+            os.path.join(self.testdir, 'source-files'),
         )
-        os.chdir(self.tmpdir)
+        os.chdir(self.testdir)
         with_signingConfigs = [
             'source-files/com.seafile.seadroid2/app/build.gradle',
             'source-files/eu.siacs.conversations/build.gradle',
@@ -1713,11 +1725,11 @@ class CommonTest(unittest.TestCase):
                     self.assertEqual(f.read(), mocklogcontent)
 
     def test_deploy_status_json(self):
-        os.chdir(self.tmpdir)
+        os.chdir(self.testdir)
         fakesubcommand = 'fakesubcommand'
         fake_timestamp = 1234567890
         fakeserver = 'example.com:/var/www/fbot/'
-        expected_dir = os.path.join(self.tmpdir, fakeserver.replace(':', ''), 'repo', 'status')
+        expected_dir = os.path.join(self.testdir, fakeserver.replace(':', ''), 'repo', 'status')
 
         fdroidserver.common.options = mock.Mock()
         fdroidserver.common.config = {}
@@ -1725,7 +1737,7 @@ class CommonTest(unittest.TestCase):
         fdroidserver.common.config['identity_file'] = 'ssh/id_rsa'
 
         def assert_subprocess_call(cmd):
-            dest_path = os.path.join(self.tmpdir, cmd[-1].replace(':', ''))
+            dest_path = os.path.join(self.testdir, cmd[-1].replace(':', ''))
             if not os.path.exists(dest_path):
                 os.makedirs(dest_path)
             return subprocess.run(cmd[:-1] + [dest_path]).returncode
@@ -1881,196 +1893,141 @@ class CommonTest(unittest.TestCase):
 
     def test_with_no_config(self):
         """It should set defaults if no config file is found"""
-        os.chdir(self.tmpdir)
-        self.assertFalse(os.path.exists('config.yml'))
-        self.assertFalse(os.path.exists('config.py'))
+        os.chdir(self.testdir)
+        self.assertFalse(os.path.exists(fdroidserver.common.CONFIG_FILE))
         config = fdroidserver.common.read_config()
         self.assertIsNotNone(config.get('char_limits'))
 
     def test_with_zero_size_config(self):
         """It should set defaults if config file has nothing in it"""
-        os.chdir(self.tmpdir)
-        open('config.yml', 'w').close()
-        self.assertTrue(os.path.exists('config.yml'))
-        self.assertFalse(os.path.exists('config.py'))
+        os.chdir(self.testdir)
+        fdroidserver.common.write_config_file('')
+        self.assertTrue(os.path.exists(fdroidserver.common.CONFIG_FILE))
         config = fdroidserver.common.read_config()
         self.assertIsNotNone(config.get('char_limits'))
 
     def test_with_config_yml(self):
         """Make sure it is possible to use config.yml alone."""
-        os.chdir(self.tmpdir)
-        with open('config.yml', 'w') as fp:
-            fp.write('apksigner: yml')
-        self.assertTrue(os.path.exists('config.yml'))
-        self.assertFalse(os.path.exists('config.py'))
+        os.chdir(self.testdir)
+        fdroidserver.common.write_config_file('apksigner: yml')
+        self.assertTrue(os.path.exists(fdroidserver.common.CONFIG_FILE))
         config = fdroidserver.common.read_config()
         self.assertEqual('yml', config.get('apksigner'))
 
     def test_with_config_yml_utf8(self):
         """Make sure it is possible to use config.yml in UTF-8 encoding."""
-        os.chdir(self.tmpdir)
+        os.chdir(self.testdir)
         teststr = '/πÇÇ现代通用字-български-عربي1/ö/yml'
-        with open('config.yml', 'w', encoding='utf-8') as fp:
-            fp.write('apksigner: ' + teststr)
-        self.assertTrue(os.path.exists('config.yml'))
-        self.assertFalse(os.path.exists('config.py'))
+        fdroidserver.common.write_config_file('apksigner: ' + teststr)
+        self.assertTrue(os.path.exists(fdroidserver.common.CONFIG_FILE))
         config = fdroidserver.common.read_config()
         self.assertEqual(teststr, config.get('apksigner'))
 
     def test_with_config_yml_utf8_as_ascii(self):
         """Make sure it is possible to use config.yml Unicode encoded as ASCII."""
-        os.chdir(self.tmpdir)
+        os.chdir(self.testdir)
         teststr = '/πÇÇ现代通用字-български-عربي1/ö/yml'
-        with open('config.yml', 'w') as fp:
-            yaml.dump({'apksigner': teststr}, fp)
-        self.assertTrue(os.path.exists('config.yml'))
-        self.assertFalse(os.path.exists('config.py'))
+        with open(fdroidserver.common.CONFIG_FILE, 'w', encoding='utf-8') as fp:
+            config_dump({'apksigner': teststr}, fp)
+        self.assertTrue(os.path.exists(fdroidserver.common.CONFIG_FILE))
         config = fdroidserver.common.read_config()
         self.assertEqual(teststr, config.get('apksigner'))
 
     def test_with_config_yml_with_env_var(self):
         """Make sure it is possible to use config.yml alone."""
-        os.chdir(self.tmpdir)
+        os.chdir(self.testdir)
         with mock.patch.dict(os.environ):
             os.environ['SECRET'] = 'mysecretpassword'  # nosec B105
-            with open('config.yml', 'w') as fp:
-                fp.write("""keypass: {'env': 'SECRET'}""")
-            self.assertTrue(os.path.exists('config.yml'))
-            self.assertFalse(os.path.exists('config.py'))
+            fdroidserver.common.write_config_file("""keypass: {'env': 'SECRET'}\n""")
+            self.assertTrue(os.path.exists(fdroidserver.common.CONFIG_FILE))
             config = fdroidserver.common.read_config()
             self.assertEqual(os.getenv('SECRET', 'fail'), config.get('keypass'))
 
     def test_with_config_yml_is_dict(self):
-        os.chdir(self.tmpdir)
-        Path('config.yml').write_text('apksigner = /placeholder/path')
+        os.chdir(self.testdir)
+        Path(fdroidserver.common.CONFIG_FILE).write_text('apksigner = /bin/apksigner')
         with self.assertRaises(TypeError):
             fdroidserver.common.read_config()
 
     def test_with_config_yml_is_not_mixed_type(self):
-        os.chdir(self.tmpdir)
-        Path('config.yml').write_text('k: v\napksigner = /placeholder/path')
-        with self.assertRaises(yaml.scanner.ScannerError):
+        os.chdir(self.testdir)
+        Path(fdroidserver.common.CONFIG_FILE).write_text('k: v\napksigner = /bin/apk')
+        with self.assertRaises(ruamel.yaml.scanner.ScannerError):
             fdroidserver.common.read_config()
-
-    def test_with_config_py(self):
-        """Make sure it is still possible to use config.py alone."""
-        os.chdir(self.tmpdir)
-        with open('config.py', 'w') as fp:
-            fp.write('apksigner = "py"')
-        self.assertFalse(os.path.exists('config.yml'))
-        self.assertTrue(os.path.exists('config.py'))
-        config = fdroidserver.common.read_config()
-        self.assertEqual("py", config.get('apksigner'))
-
-    def test_config_perm_warning(self):
-        """Exercise the code path that issues a warning about unsafe permissions."""
-        os.chdir(self.tmpdir)
-        with open('config.yml', 'w') as fp:
-            fp.write('keystore: foo.jks')
-        self.assertTrue(os.path.exists(fp.name))
-        os.chmod(fp.name, 0o666)  # nosec B103
-        fdroidserver.common.read_config()
-        os.remove(fp.name)
-        fdroidserver.common.config = None
-
-        with open('config.py', 'w') as fp:
-            fp.write('keystore = "foo.jks"')
-        self.assertTrue(os.path.exists(fp.name))
-        os.chmod(fp.name, 0o666)  # nosec B103
-        fdroidserver.common.read_config()
-
-    def test_with_both_config_yml_py(self):
-        """If config.yml and config.py are present, config.py should be ignored."""
-        os.chdir(self.tmpdir)
-        with open('config.yml', 'w') as fp:
-            fp.write('apksigner: yml')
-        with open('config.py', 'w') as fp:
-            fp.write('apksigner = "py"')
-        self.assertTrue(os.path.exists('config.yml'))
-        self.assertTrue(os.path.exists('config.py'))
-        config = fdroidserver.common.read_config()
-        self.assertEqual('yml', config.get('apksigner'))
 
     def test_config_repo_url(self):
         """repo_url ends in /repo, archive_url ends in /archive."""
-        os.chdir(self.tmpdir)
-        with open('config.yml', 'w') as fp:
-            fp.write('repo_url: https://MyFirstFDroidRepo.org/fdroid/repo\n')
-            fp.write('archive_url: https://MyFirstFDroidRepo.org/fdroid/archive')
+        os.chdir(self.testdir)
+        fdroidserver.common.write_config_file(
+            textwrap.dedent(
+                """\
+                repo_url: https://MyFirstFDroidRepo.org/fdroid/repo
+                archive_url: https://MyFirstFDroidRepo.org/fdroid/archive
+                """
+            )
+        )
         config = fdroidserver.common.read_config()
-        self.assertEqual('https://MyFirstFDroidRepo.org/fdroid/repo', config.get('repo_url'))
-        self.assertEqual('https://MyFirstFDroidRepo.org/fdroid/archive', config.get('archive_url'))
+        self.assertEqual(
+            'https://MyFirstFDroidRepo.org/fdroid/repo', config.get('repo_url')
+        )
+        self.assertEqual(
+            'https://MyFirstFDroidRepo.org/fdroid/archive', config.get('archive_url')
+        )
 
     def test_config_repo_url_extra_slash(self):
         """repo_url ends in /repo, archive_url ends in /archive."""
-        os.chdir(self.tmpdir)
-        with open('config.yml', 'w') as fp:
-            fp.write('repo_url: https://MyFirstFDroidRepo.org/fdroid/repo/')
+        os.chdir(self.testdir)
+        fdroidserver.common.write_config_file('repo_url: https://MyFirstFDroidRepo.org/fdroid/repo/')
         with self.assertRaises(FDroidException):
             fdroidserver.common.read_config()
 
     def test_config_repo_url_not_repo(self):
         """repo_url ends in /repo, archive_url ends in /archive."""
-        os.chdir(self.tmpdir)
-        with open('config.yml', 'w') as fp:
-            fp.write('repo_url: https://MyFirstFDroidRepo.org/fdroid/foo')
+        os.chdir(self.testdir)
+        fdroidserver.common.write_config_file('repo_url: https://MyFirstFDroidRepo.org/fdroid/foo')
         with self.assertRaises(FDroidException):
             fdroidserver.common.read_config()
 
     def test_config_archive_url_extra_slash(self):
         """repo_url ends in /repo, archive_url ends in /archive."""
-        os.chdir(self.tmpdir)
-        with open('config.yml', 'w') as fp:
-            fp.write('archive_url: https://MyFirstFDroidRepo.org/fdroid/archive/')
+        os.chdir(self.testdir)
+        fdroidserver.common.write_config_file('archive_url: https://MyFirstFDroidRepo.org/fdroid/archive/')
         with self.assertRaises(FDroidException):
             fdroidserver.common.read_config()
 
     def test_config_archive_url_not_repo(self):
         """repo_url ends in /repo, archive_url ends in /archive."""
-        os.chdir(self.tmpdir)
-        with open('config.yml', 'w') as fp:
-            fp.write('archive_url: https://MyFirstFDroidRepo.org/fdroid/foo')
+        os.chdir(self.testdir)
+        fdroidserver.common.write_config_file('archive_url: https://MyFirstFDroidRepo.org/fdroid/foo')
         with self.assertRaises(FDroidException):
             fdroidserver.common.read_config()
 
     def test_write_to_config_yml(self):
-        os.chdir(self.tmpdir)
-        with open('config.yml', 'w') as fp:
-            fp.write('apksigner: yml')
-        self.assertTrue(os.path.exists(fp.name))
-        self.assertFalse(os.path.exists('config.py'))
+        os.chdir(self.testdir)
+        fdroidserver.common.write_config_file('apksigner: yml')
+        os.chmod(fdroidserver.common.CONFIG_FILE, 0o0600)
+        self.assertTrue(os.path.exists(fdroidserver.common.CONFIG_FILE))
         config = fdroidserver.common.read_config()
         self.assertFalse('keypass' in config)
         self.assertEqual('yml', config.get('apksigner'))
-        fdroidserver.common.write_to_config(config, 'keypass', 'mysecretpassword')
-        with open(fp.name) as fp:
-            print(fp.read())
-        fdroidserver.common.config = None
-        config = fdroidserver.common.read_config()
-        self.assertEqual('mysecretpassword', config['keypass'])
-
-    def test_write_to_config_py(self):
-        os.chdir(self.tmpdir)
-        with open('config.py', 'w') as fp:
-            fp.write('apksigner = "py"')
-        self.assertTrue(os.path.exists(fp.name))
-        self.assertFalse(os.path.exists('config.yml'))
-        config = fdroidserver.common.read_config()
-        self.assertFalse('keypass' in config)
-        self.assertEqual('py', config.get('apksigner'))
         fdroidserver.common.write_to_config(config, 'keypass', 'mysecretpassword')
         fdroidserver.common.config = None
         config = fdroidserver.common.read_config()
         self.assertEqual('mysecretpassword', config['keypass'])
 
     def test_config_dict_with_int_keys(self):
-        os.chdir(self.tmpdir)
-        with open('config.yml', 'w') as fp:
-            fp.write('java_paths:\n  8: /usr/lib/jvm/java-8-openjdk\n')
-        self.assertTrue(os.path.exists(fp.name))
-        self.assertFalse(os.path.exists('config.py'))
+        os.chdir(self.testdir)
+        fdroidserver.common.write_config_file(
+            textwrap.dedent(
+                """
+                java_paths:
+                  8: /usr/lib/jvm/java-8-openjdk
+                """
+            )
+        )
+        self.assertTrue(os.path.exists(fdroidserver.common.CONFIG_FILE))
         config = fdroidserver.common.read_config()
-        self.assertEqual('/usr/lib/jvm/java-8-openjdk', config.get('java_paths', {}).get('8'))
+        self.assertEqual('/usr/lib/jvm/java-8-openjdk', config['java_paths']['8'])
 
     @mock.patch.dict(os.environ, {'PATH': os.getenv('PATH')}, clear=True)
     def test_test_sdk_exists_fails_on_bad_sdk_path(self):
@@ -2143,14 +2100,36 @@ class CommonTest(unittest.TestCase):
 
     def test_loading_config_buildserver_yml(self):
         """Smoke check to make sure this file is properly parsed"""
-        os.chdir(self.tmpdir)
-        shutil.copy(os.path.join(basedir, '..', 'buildserver', 'config.buildserver.yml'),
-                    'config.yml')
-        self.assertFalse(os.path.exists('config.py'))
+        os.chdir(self.testdir)
+        shutil.copy(
+            os.path.join(basedir, '..', 'buildserver', 'config.buildserver.yml'),
+            fdroidserver.common.CONFIG_FILE,
+        )
         fdroidserver.common.read_config()
 
+    @mock.patch.dict(os.environ, {'PATH': os.getenv('PATH')}, clear=True)
+    def test_config_with_env_string(self):
+        """Test whether env works in keys with string values."""
+        os.chdir(self.testdir)
+        testvalue = 'this is just a test'
+        Path('config.yml').write_text('keypass: {env: foo}')
+        os.environ['foo'] = testvalue
+        self.assertEqual(testvalue, fdroidserver.common.get_config()['keypass'])
+
+    @mock.patch.dict(os.environ, {'PATH': os.getenv('PATH')}, clear=True)
+    def test_config_with_env_path(self):
+        """Test whether env works in keys with path values."""
+        os.chdir(self.testdir)
+        path = 'user@server:/path/to/bar/'
+        os.environ['foo'] = path
+        Path('config.yml').write_text('serverwebroot: {env: foo}')
+        self.assertEqual(
+            [{'url': path}],
+            fdroidserver.common.get_config()['serverwebroot'],
+        )
+
     def test_setup_status_output(self):
-        os.chdir(self.tmpdir)
+        os.chdir(self.testdir)
         start_timestamp = time.gmtime()
         subcommand = 'test'
 
@@ -2166,9 +2145,9 @@ class CommonTest(unittest.TestCase):
         self.assertEqual(subcommand, data['subcommand'])
 
     def test_setup_status_output_in_git_repo(self):
-        os.chdir(self.tmpdir)
+        os.chdir(self.testdir)
         logging.getLogger('git.cmd').setLevel(logging.INFO)
-        git_repo = git.Repo.init(self.tmpdir)
+        git_repo = git.Repo.init(self.testdir)
         file_in_git = 'README.md'
         with open(file_in_git, 'w') as fp:
             fp.write('this is just a test')
@@ -2422,40 +2401,40 @@ class CommonTest(unittest.TestCase):
     @unittest.skip("This test downloads and unzips a 1GB file.")
     def test_install_ndk(self):
         """NDK r10e is a special case since its missing source.properties"""
-        config = {'sdk_path': self.tmpdir}
+        config = {'sdk_path': self.testdir}
         fdroidserver.common.config = config
         fdroidserver.common._install_ndk('r10e')
-        r10e = os.path.join(self.tmpdir, 'ndk', 'r10e')
+        r10e = os.path.join(self.testdir, 'ndk', 'r10e')
         self.assertEqual('r10e', fdroidserver.common.get_ndk_version(r10e))
         fdroidserver.common.fill_config_defaults(config)
         self.assertEqual({'r10e': r10e}, config['ndk_paths'])
 
     def test_fill_config_defaults(self):
         """Test the auto-detection of NDKs installed in standard paths"""
-        ndk_bundle = os.path.join(self.tmpdir, 'ndk-bundle')
+        ndk_bundle = os.path.join(self.testdir, 'ndk-bundle')
         os.makedirs(ndk_bundle)
         with open(os.path.join(ndk_bundle, 'source.properties'), 'w') as fp:
             fp.write('Pkg.Desc = Android NDK\nPkg.Revision = 17.2.4988734\n')
-        config = {'sdk_path': self.tmpdir}
+        config = {'sdk_path': self.testdir}
         fdroidserver.common.fill_config_defaults(config)
         self.assertEqual({'17.2.4988734': ndk_bundle}, config['ndk_paths'])
 
-        r21e = os.path.join(self.tmpdir, 'ndk', '21.4.7075529')
+        r21e = os.path.join(self.testdir, 'ndk', '21.4.7075529')
         os.makedirs(r21e)
         with open(os.path.join(r21e, 'source.properties'), 'w') as fp:
             fp.write('Pkg.Desc = Android NDK\nPkg.Revision = 21.4.7075529\n')
-        config = {'sdk_path': self.tmpdir}
+        config = {'sdk_path': self.testdir}
         fdroidserver.common.fill_config_defaults(config)
         self.assertEqual(
             {'17.2.4988734': ndk_bundle, '21.4.7075529': r21e},
             config['ndk_paths'],
         )
 
-        r10e = os.path.join(self.tmpdir, 'ndk', 'r10e')
+        r10e = os.path.join(self.testdir, 'ndk', 'r10e')
         os.makedirs(r10e)
         with open(os.path.join(r10e, 'RELEASE.TXT'), 'w') as fp:
             fp.write('r10e-rc4 (64-bit)\n')
-        config = {'sdk_path': self.tmpdir}
+        config = {'sdk_path': self.testdir}
         fdroidserver.common.fill_config_defaults(config)
         self.assertEqual(
             {'r10e': r10e, '17.2.4988734': ndk_bundle, '21.4.7075529': r21e},
@@ -2465,7 +2444,7 @@ class CommonTest(unittest.TestCase):
     @unittest.skipIf(not os.path.isdir('/usr/lib/jvm/default-java'), 'uses Debian path')
     def test_fill_config_defaults_java(self):
         """Test the auto-detection of Java installed in standard paths"""
-        config = {'sdk_path': self.tmpdir}
+        config = {'sdk_path': self.testdir}
         fdroidserver.common.fill_config_defaults(config)
         java_paths = []
         # use presence of javac to make sure its JDK not just JRE
@@ -2652,15 +2631,15 @@ class CommonTest(unittest.TestCase):
                 self.assertFalse(is_repo_file(d), d + ' not repo file')
 
     def test_get_apksigner_smartcardoptions(self):
-        os.chdir(self.tmpdir)
-        with open('config.yml', 'w') as fp:
+        os.chdir(self.testdir)
+        with open(fdroidserver.common.CONFIG_FILE, 'w', encoding='utf-8') as fp:
             d = {
                 'smartcardoptions': '-storetype PKCS11'
                 ' -providerName SunPKCS11-OpenSC'
                 ' -providerClass sun.security.pkcs11.SunPKCS11'
                 ' -providerArg opensc-fdroid.cfg'
             }
-            yaml.dump(d, fp)
+            config_dump(d, fp)
         config = fdroidserver.common.read_config()
         fdroidserver.common.config = config
         self.assertTrue(isinstance(d['smartcardoptions'], str))
@@ -2680,11 +2659,10 @@ class CommonTest(unittest.TestCase):
         )
 
     def test_get_smartcardoptions_list(self):
-        os.chdir(self.tmpdir)
-        with open('config.yml', 'w') as fp:
-            fp.write(
-                textwrap.dedent(
-                    """
+        os.chdir(self.testdir)
+        fdroidserver.common.write_config_file(
+            textwrap.dedent(
+                """
                     smartcardoptions:
                       - -storetype
                       -  PKCS11
@@ -2694,9 +2672,9 @@ class CommonTest(unittest.TestCase):
                       -  sun.security.pkcs11.SunPKCS11
                       - -providerArg
                       -  opensc-fdroid.cfg
-                    """
-                )
+                """
             )
+        )
         config = fdroidserver.common.read_config()
         fdroidserver.common.config = config
         self.assertTrue(isinstance(config['smartcardoptions'], list))
@@ -2715,50 +2693,20 @@ class CommonTest(unittest.TestCase):
         )
 
     def test_get_smartcardoptions_spaces(self):
-        os.chdir(self.tmpdir)
-        with open('config.yml', 'w') as fp:
-            fp.write(
-                textwrap.dedent(
-                    """smartcardoptions: |
-                         -storetype      PKCS11
-                         -providerClass  sun.security.pkcs11.SunPKCS11
-                         -providerArg    /etc/pkcs11_java.cfg
-
-                    """
-                )
+        os.chdir(self.testdir)
+        fdroidserver.common.write_config_file(
+            textwrap.dedent(
+                """
+                smartcardoptions: |
+                  -storetype      PKCS11
+                  -providerClass  sun.security.pkcs11.SunPKCS11
+                  -providerArg    /etc/pkcs11_java.cfg
+                """
             )
+        )
         config = fdroidserver.common.read_config()
         fdroidserver.common.config = config
         self.assertTrue(isinstance(config['smartcardoptions'], list))
-        self.assertEqual(
-            [
-                '-storetype',
-                'PKCS11',
-                '-providerClass',
-                'sun.security.pkcs11.SunPKCS11',
-                '-providerArg',
-                '/etc/pkcs11_java.cfg',
-            ],
-            config['smartcardoptions'],
-        )
-
-    def test_get_smartcardoptions_config_py(self):
-        os.chdir(self.tmpdir)
-        with open('config.py', 'w') as fp:
-            fp.write(
-                textwrap.dedent(
-                    """
-                    smartcardoptions = '''
-                    \t-storetype\tPKCS11
-                    \t-providerClass\tsun.security.pkcs11.SunPKCS11
-                    \t-providerArg\t/etc/pkcs11_java.cfg
-
-                     '''
-                    """
-                )
-            )
-        config = fdroidserver.common.read_config()
-        fdroidserver.common.config = config
         self.assertEqual(
             [
                 '-storetype',
@@ -2877,7 +2825,9 @@ class CommonTest(unittest.TestCase):
 
     def test_config_serverwebroot_str(self):
         os.chdir(self.testdir)
-        Path('config.yml').write_text("""serverwebroot: 'foo@example.com:/var/www'""")
+        fdroidserver.common.write_config_file(
+            """serverwebroot: 'foo@example.com:/var/www'"""
+        )
         self.assertEqual(
             [{'url': 'foo@example.com:/var/www/'}],
             fdroidserver.common.read_config()['serverwebroot'],
@@ -2885,7 +2835,9 @@ class CommonTest(unittest.TestCase):
 
     def test_config_serverwebroot_list(self):
         os.chdir(self.testdir)
-        Path('config.yml').write_text("""serverwebroot:\n  - foo@example.com:/var/www""")
+        fdroidserver.common.write_config_file(
+            """serverwebroot:\n  - foo@example.com:/var/www"""
+        )
         self.assertEqual(
             [{'url': 'foo@example.com:/var/www/'}],
             fdroidserver.common.read_config()['serverwebroot'],
@@ -2893,31 +2845,89 @@ class CommonTest(unittest.TestCase):
 
     def test_config_serverwebroot_dict(self):
         os.chdir(self.testdir)
-        Path('config.yml').write_text("""serverwebroot:\n  - url: 'foo@example.com:/var/www'""")
+        fdroidserver.common.write_config_file(
+            """serverwebroot:\n  - url: 'foo@example.com:/var/www'"""
+        )
         self.assertEqual(
             [{'url': 'foo@example.com:/var/www/'}],
             fdroidserver.common.read_config()['serverwebroot'],
         )
 
-    def test_parse_mirrors_config_str(self):
-        s = 'foo@example.com:/var/www'
-        mirrors = ruamel.yaml.YAML(typ='safe').load("""'%s'""" % s)
+    @mock.patch.dict(os.environ, {'PATH': os.getenv('PATH')}, clear=True)
+    def test_config_serverwebroot_list_of_dicts_env(self):
+        os.chdir(self.testdir)
+        url = 'foo@example.com:/var/www/'
+        os.environ['serverwebroot'] = url
+        fdroidserver.common.write_config_file(
+            textwrap.dedent(
+                """\
+                serverwebroot:
+                  - url: {env: serverwebroot}
+                    index_only: true
+                """
+            )
+        )
         self.assertEqual(
-            [{'url': s}], fdroidserver.common.parse_mirrors_config(mirrors)
+            [{'url': url, 'index_only': True}],
+            fdroidserver.common.read_config()['serverwebroot'],
         )
 
-    def test_parse_mirrors_config_list(self):
+    def test_expand_env_dict_fake_str(self):
+        testvalue = '"{env: foo}"'
+        self.assertEqual(testvalue, fdroidserver.common.expand_env_dict(testvalue))
+
+    @mock.patch.dict(os.environ, {'PATH': os.getenv('PATH')}, clear=True)
+    def test_expand_env_dict_good(self):
+        name = 'foo'
+        value = 'bar'
+        os.environ[name] = value
+        self.assertEqual(value, fdroidserver.common.expand_env_dict({'env': name}))
+
+    @mock.patch.dict(os.environ, {'PATH': os.getenv('PATH')}, clear=True)
+    def test_expand_env_dict_bad_dict(self):
+        with self.assertRaises(TypeError):
+            fdroidserver.common.expand_env_dict({'env': 'foo', 'foo': 'bar'})
+
+    def test_parse_list_of_dicts_str(self):
         s = 'foo@example.com:/var/www'
-        mirrors = ruamel.yaml.YAML(typ='safe').load("""- '%s'""" % s)
+        mirrors = yaml.load("""'%s'""" % s)
         self.assertEqual(
-            [{'url': s}], fdroidserver.common.parse_mirrors_config(mirrors)
+            [{'url': s}], fdroidserver.common.parse_list_of_dicts(mirrors)
         )
 
-    def test_parse_mirrors_config_dict(self):
+    def test_parse_list_of_dicts_list(self):
         s = 'foo@example.com:/var/www'
-        mirrors = ruamel.yaml.YAML(typ='safe').load("""- url: '%s'""" % s)
+        mirrors = yaml.load("""- '%s'""" % s)
         self.assertEqual(
-            [{'url': s}], fdroidserver.common.parse_mirrors_config(mirrors)
+            [{'url': s}], fdroidserver.common.parse_list_of_dicts(mirrors)
+        )
+
+    def test_parse_list_of_dicts_dict(self):
+        s = 'foo@example.com:/var/www'
+        mirrors = yaml.load("""- url: '%s'""" % s)
+        self.assertEqual(
+            [{'url': s}], fdroidserver.common.parse_list_of_dicts(mirrors)
+        )
+
+    @mock.patch.dict(os.environ, {'PATH': os.getenv('PATH'), 'foo': 'bar'}, clear=True)
+    def test_parse_list_of_dicts_env_str(self):
+        mirrors = yaml.load('{env: foo}')
+        self.assertEqual(
+            [{'url': 'bar'}], fdroidserver.common.parse_list_of_dicts(mirrors)
+        )
+
+    def test_parse_list_of_dicts_env_list(self):
+        s = 'foo@example.com:/var/www'
+        mirrors = yaml.load("""- '%s'""" % s)
+        self.assertEqual(
+            [{'url': s}], fdroidserver.common.parse_list_of_dicts(mirrors)
+        )
+
+    def test_parse_list_of_dicts_env_dict(self):
+        s = 'foo@example.com:/var/www'
+        mirrors = yaml.load("""- url: '%s'""" % s)
+        self.assertEqual(
+            [{'url': s}], fdroidserver.common.parse_list_of_dicts(mirrors)
         )
 
     def test_KnownApks_recordapk(self):
@@ -3149,6 +3159,7 @@ class SignerExtractionTest(unittest.TestCase):
     def tearDown(self):
         self._td.cleanup()
 
+    @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
     def test_get_first_signer_certificate_with_jars(self):
         for jar in (
             'signindex/guardianproject-v1.jar',
@@ -3195,6 +3206,7 @@ class SignerExtractionTest(unittest.TestCase):
                 apk + " should have matching signer fingerprints",
             )
 
+    @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
     def test_apk_signer_fingerprint_with_v1_apks(self):
         for apk, fingerprint in APKS_WITH_JAR_SIGNATURES:
             self.assertEqual(
@@ -3203,6 +3215,7 @@ class SignerExtractionTest(unittest.TestCase):
                 f'apk_signer_fingerprint should match stored fingerprint for {apk}',
             )
 
+    @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
     def test_apk_signer_fingerprint_without_v1_apks(self):
         for apk, fingerprint in APKS_WITHOUT_JAR_SIGNATURES:
             self.assertEqual(
@@ -3211,6 +3224,7 @@ class SignerExtractionTest(unittest.TestCase):
                 f'apk_signer_fingerprint should match stored fingerprint for {apk}',
             )
 
+    @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
     def test_get_first_signer_certificate_with_unsigned_jar(self):
         self.assertIsNone(
             fdroidserver.common.get_first_signer_certificate('signindex/unsigned.jar')
@@ -3280,6 +3294,55 @@ class SignerExtractionTest(unittest.TestCase):
                     if fdroidserver.common.SIGNATURE_BLOCK_FILE_REGEX.match(n)
                 ],
             )
+
+
+class IgnoreApksignerV33Test(SetUpTearDownMixin, unittest.TestCase):
+    """apksigner v33 should be entirely ignored
+
+    https://gitlab.com/fdroid/fdroidserver/-/issues/1253
+    """
+
+    BAD_VERSIONS = [
+        '33.0.0-rc1',
+        '33.0.0-rc2',
+        '33.0.0-rc3',
+        '33.0.0-rc4',
+        '33.0.0',
+        '33.0.1',
+        '33.0.2',
+        '33.0.3',
+    ]
+
+    def setUp(self):
+        super().setUp()
+        self.config = {'sdk_path': self.testdir}
+
+    def _create_fake_build_tools(self, version):
+        for v in self.BAD_VERSIONS + [version]:
+            apksigner = os.path.join(self.testdir, 'build-tools', v, 'apksigner')
+            os.makedirs(os.path.dirname(apksigner))
+            with open(apksigner, 'w') as fp:
+                fp.write(f'#!/bin/sh\necho {v}[\n')
+            os.chmod(apksigner, 0o0755)  # nosec B103
+
+    def test_find_apksigner_choose_version_32_over_any_33(self):
+        good = '32.0.0'
+        self._create_fake_build_tools(good)
+        with mock.patch.dict(os.environ, clear=True):
+            os.environ['PATH'] = '/fake/path/to/avoid/conflicts'
+            fdroidserver.common.find_apksigner(self.config)
+            self.assertEqual(
+                os.path.join(self.testdir, 'build-tools', good, 'apksigner'),
+                self.config.get('apksigner'),
+            )
+
+    def test_find_apksigner_choose_no_version_over_any_33(self):
+        """apksigner v33 should be entirely ignored"""
+        self._create_fake_build_tools('29.0.0')  # too old a version
+        with mock.patch.dict(os.environ, clear=True):
+            os.environ['PATH'] = '/fake/path/to/avoid/conflicts'
+            fdroidserver.common.find_apksigner(self.config)
+            self.assertIsNone(self.config.get('apksigner'))
 
 
 class ConfigOptionsScopeTest(unittest.TestCase):
@@ -3366,3 +3429,44 @@ class ConfigOptionsScopeTest(unittest.TestCase):
             'config' not in vars() and 'config' not in globals(),
             "The config should not be set in the global context, only module-level.",
         )
+
+
+class UnsafePermissionsTest(SetUpTearDownMixin, unittest.TestCase):
+    def setUp(self):
+        config = dict()
+        fdroidserver.common.find_apksigner(config)
+        if not config.get('apksigner'):
+            self.skipTest('SKIPPING, apksigner not installed!')
+
+        super().setUp()
+        os.chdir(self.testdir)
+        fdroidserver.common.write_config_file('keypass: {env: keypass}')
+        os.chmod(fdroidserver.common.CONFIG_FILE, 0o666)  # nosec B103
+
+    def test_config_perm_no_warning(self):
+        fdroidserver.common.write_config_file('keystore: foo.jks')
+        with self.assertNoLogs(level=logging.WARNING):
+            fdroidserver.common.read_config()
+
+    def test_config_perm_keypass_warning(self):
+        fdroidserver.common.write_config_file('keypass: supersecret')
+        with self.assertLogs(level=logging.WARNING) as lw:
+            fdroidserver.common.read_config()
+            self.assertTrue('unsafe' in lw.output[0])
+
+    @mock.patch.dict(os.environ, {'PATH': os.getenv('PATH')}, clear=True)
+    def test_config_perm_env_warning(self):
+        os.environ['keypass'] = 'supersecret'
+        fdroidserver.common.write_config_file('keypass: {env: keypass}')
+        with self.assertLogs(level=logging.WARNING) as lw:
+            fdroidserver.common.read_config()
+            self.assertTrue('unsafe' in lw.output[0])
+            self.assertEqual(1, len(lw.output))
+
+    @mock.patch.dict(os.environ, {'PATH': os.getenv('PATH')}, clear=True)
+    def test_config_perm_unset_env_no_warning(self):
+        fdroidserver.common.write_config_file('keypass: {env: keypass}')
+        with self.assertLogs(level=logging.WARNING) as lw:
+            fdroidserver.common.read_config()
+            self.assertTrue('unsafe' not in lw.output[0])
+            self.assertEqual(1, len(lw.output))

@@ -133,7 +133,7 @@ def disabled_algorithms_allowed():
             or common.default_config['allow_disabled_algorithms'])
 
 
-def status_update_json(apps, apks):
+def status_update_json(output, apps, apks):
     """Output a JSON file with metadata about this `fdroid update` run.
 
     Parameters
@@ -145,7 +145,6 @@ def status_update_json(apps, apks):
 
     """
     logging.debug(_('Outputting JSON'))
-    output = common.setup_status_output(start_timestamp)
     output['antiFeatures'] = dict()
     output['disabled'] = []
     output['archivePolicy0'] = []
@@ -200,6 +199,13 @@ def status_update_json(apps, apks):
             if app.get('UpdateCheckMode') == 'None':
                 output['noUpdateCheck'].append(appid)
     common.write_status_json(output, options.pretty)
+
+
+def output_status_stage(output, stage):
+    if 'stages' not in output:
+        output['stages'] = dict()
+    output['stages'][stage] = common.epoch_millis_now()
+    common.write_running_status_json(output)
 
 
 def delete_disabled_builds(apps, apkcache, repodirs):
@@ -1026,19 +1032,20 @@ def copy_triple_t_store_metadata(apps):
     for packageName, app in apps.items():
         builds = app.get('Builds', [])
         gradle_subdirs = set()
-        if builds and builds[-1].subdir:
+        if builds:
+            subdir = builds[-1].subdir or ''
             for flavor in builds[-1].gradle:
                 if flavor not in ('yes', 'no', True, False):
-                    p = os.path.join('build', packageName, builds[-1].subdir, 'src', flavor, 'play')
+                    p = os.path.join('build', packageName, subdir, 'src', flavor, 'play')
                     if os.path.exists(p):
                         gradle_subdirs.add(p)
             if not gradle_subdirs:
-                gradle_subdirs.update(glob.glob(os.path.join('build', packageName, builds[-1].subdir, 'src', '*', 'play')))
+                gradle_subdirs.update(glob.glob(os.path.join('build', packageName, subdir, 'src', '*', 'play')))
             if not gradle_subdirs:
-                gradle_subdirs.update(glob.glob(os.path.join('build', packageName, builds[-1].subdir, '*', 'src', '*', 'play')))
+                gradle_subdirs.update(glob.glob(os.path.join('build', packageName, subdir, '*', 'src', '*', 'play')))
             if not gradle_subdirs:
                 # Flutter-style android subdir
-                gradle_subdirs.update(glob.glob(os.path.join('build', packageName, builds[-1].subdir, 'android', 'app', 'src', '*', 'play')))
+                gradle_subdirs.update(glob.glob(os.path.join('build', packageName, subdir, 'android', 'app', 'src', '*', 'play')))
         if not gradle_subdirs:
             sg_list = sorted(glob.glob(os.path.join('build', packageName, 'settings.gradle*')))
             if sg_list:
@@ -2587,7 +2594,7 @@ def main():
     metadata.warnings_action = options.W
 
     config = common.read_config()
-    common.setup_status_output(start_timestamp)
+    status_output = common.setup_status_output(start_timestamp)
 
     if not (('jarsigner' in config or 'apksigner' in config)
             and 'keytool' in config):
@@ -2650,12 +2657,15 @@ def main():
     cache_timestamp = get_cache_mtime()
 
     # Delete builds for disabled apps
+    output_status_stage(status_output, 'delete_disabled_builds')
     delete_disabled_builds(apps, apkcache, repodirs)
 
     # Scan all apks in the main repo
+    output_status_stage(status_output, 'process_apks')
     apks, cachechanged = process_apks(apkcache, repodirs[0], knownapks,
                                       options.use_date_from_apk, apps, cache_timestamp)
 
+    output_status_stage(status_output, 'scan_repo_files')
     files, fcachechanged = scan_repo_files(apkcache, repodirs[0], knownapks,
                                            options.use_date_from_apk)
     cachechanged = cachechanged or fcachechanged
@@ -2665,10 +2675,23 @@ def main():
     cachechanged = cachechanged or icachechanged
     apks += ipas
 
+    output_status_stage(status_output, 'remove_apks')
     appid_has_apks = set()
     appid_has_repo_files = set()
+    sha256_has_files = collections.defaultdict(list)
+    errors = 0
     remove_apks = []
     for apk in apks:
+        sha256 = apk['hash']
+        if sha256 in sha256_has_files:
+            errors += 1
+            for path2 in sha256_has_files[sha256]:
+                logging.error(
+                    _('{path1} is a duplicate of {path2}, remove one!').format(
+                        path1=apk["apkName"], path2=path2
+                    )
+                )
+        sha256_has_files[sha256].append(apk['apkName'])
         to_remove = get_apks_without_allowed_signatures(apps.get(apk['packageName']), apk)
         if to_remove:
             remove_apks.append(apk)
@@ -2711,14 +2734,17 @@ def main():
     for apk in remove_apks:
         apks.remove(apk)
 
-    mismatch_errors = ''
     for appid in appid_has_apks:
         if appid in appid_has_repo_files:
             appid_files = ', '.join(glob.glob(os.path.join('repo', appid + '_[0-9]*.*')))
-            mismatch_errors += (_('{appid} has both APKs and files: {files}')
-                                .format(appid=appid, files=appid_files)) + '\n'
-    if mismatch_errors:
-        raise FDroidException(mismatch_errors)
+            errors += 1
+            logging.error(
+                _('{appid} has both APKs and files: {files}').format(
+                    appid=appid, files=appid_files
+                )
+            )
+    if errors:
+        sys.exit(errors)
 
     # Scan the archive repo for apks as well
     if len(repodirs) > 1:
@@ -2732,17 +2758,24 @@ def main():
     if cachechanged:
         write_cache(apkcache)
 
+    output_status_stage(status_output, 'read_added_date_from_all_apks')
     # The added date currently comes from the oldest apk which might be in the archive.
     # So we need this populated at app level before continuing with only processing /repo
     # or /archive
     read_added_date_from_all_apks(apps, apks + archapks)
 
     if len(repodirs) > 1:
+        output_status_stage(status_output, 'archive_old_apks archive')
         archive_old_apks(apps, apks, archapks, repodirs[0], repodirs[1], config['archive_older'])
+        output_status_stage(status_output, 'prepare_apps archive')
         archived_apps = prepare_apps(apps, archapks, repodirs[1])
+        output_status_stage(status_output, 'index.make archive')
         fdroidserver.index.make(archived_apps, archapks, repodirs[1], True)
 
+    output_status_stage(status_output, 'prepare_apps repo')
     repoapps = prepare_apps(apps, apks, repodirs[0])
+
+    output_status_stage(status_output, 'index.make repo')
 
     # APKs are placed into multiple repos based on the app package, providing
     # per-app subscription feeds for nightly builds and things like it
@@ -2764,9 +2797,10 @@ def main():
     git_remote = config.get('binary_transparency_remote')
     if git_remote or os.path.isdir(os.path.join('binary_transparency', '.git')):
         from . import btlog
+        output_status_stage(status_output, 'make_binary_transparency_log')
         btlog.make_binary_transparency_log(repodirs)
 
-    status_update_json(apps, apks + archapks)
+    status_update_json(status_output, apps, apks + archapks)
 
     logging.info(_("Finished"))
 

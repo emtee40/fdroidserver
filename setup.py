@@ -70,7 +70,7 @@ with open("README.md", "r") as fh:
 
 setup(
     name='fdroidserver',
-    version='2.3.4',
+    version='2.4.0',
     description='F-Droid Server Tools',
     long_description=long_description,
     long_description_content_type='text/markdown',
@@ -116,7 +116,7 @@ setup(
     # Some requires are only needed for very limited cases:
     # * biplist is only used for parsing Apple .ipa files
     # * pycountry is only for linting config/mirrors.yml
-    # * python-magic is preferred when libmagic is available, but its not in pypi.org
+    # * python-magic is preferred when the C library libmagic is installed
     extras_require={
         'optional': [
             'biplist',

@@ -23,8 +23,9 @@ from fdroidserver import publish
 from fdroidserver import common
 from fdroidserver import metadata
 from fdroidserver import signatures
+from fdroidserver._yaml import yaml
 from fdroidserver.exception import FDroidException
-from .testcommon import mkdtemp, VerboseFalseOptions
+from .shared_test_code import mkdtemp, VerboseFalseOptions
 
 basedir = pathlib.Path(__file__).parent
 
@@ -76,7 +77,7 @@ class PublishTest(unittest.TestCase):
         self.maxDiff = None
         self.assertEqual(expected, result)
 
-    def test_store_and_load_fdroid_signing_key_fingerprints(self):
+    def test_store_and_load_signer_fingerprints(self):
         common.config = {}
         common.fill_config_defaults(common.config)
         publish.config = common.config
@@ -94,10 +95,9 @@ class PublishTest(unittest.TestCase):
         ]
 
         os.chdir(self.testdir)
-        with open('config.py', 'w') as f:
-            pass
+        common.write_config_file('')
 
-        publish.store_stats_fdroid_signing_key_fingerprints(appids, indent=2)
+        publish.store_publish_signer_fingerprints(appids, indent=2)
 
         self.maxDiff = None
         expected = {
@@ -114,15 +114,16 @@ class PublishTest(unittest.TestCase):
                 "signer": "6ae5355157a47ddcc3834a71f57f6fb5a8c2621c8e0dc739e9ddf59f865e497c"
             },
         }
-        self.assertEqual(expected, common.load_stats_fdroid_signing_key_fingerprints())
+        self.assertEqual(expected, common.load_publish_signer_fingerprints())
 
-        with open('config.py', 'r') as f:
-            self.assertEqual(
-                '\nrepo_key_sha256 = "c58460800c7b250a619c30c13b07b7359a43e5af71a4352d86c58ae18c9f6d41"\n',
-                f.read(),
-            )
+        with open(common.CONFIG_FILE) as fp:
+            config = yaml.load(fp)
+        self.assertEqual(
+            'c58460800c7b250a619c30c13b07b7359a43e5af71a4352d86c58ae18c9f6d41',
+            config['repo_key_sha256'],
+        )
 
-    def test_store_and_load_fdroid_signing_key_fingerprints_with_missmatch(self):
+    def test_store_and_load_signer_fingerprints_with_missmatch(self):
         common.config = {}
         common.fill_config_defaults(common.config)
         publish.config = common.config
@@ -130,12 +131,12 @@ class PublishTest(unittest.TestCase):
         publish.config['keypass'] = '123456'
         publish.config['keystore'] = os.path.join(basedir, 'dummy-keystore.jks')
         publish.config['repo_keyalias'] = 'repokey'
-        publish.config['repo_key_sha256'] = 'bad bad bad bad bad bad bad bad bad bad bad bad'
+        publish.config['repo_key_sha256'] = 'bad bad bad bad bad bad bad bad bad bad'
 
         os.chdir(self.testdir)
-        publish.store_stats_fdroid_signing_key_fingerprints({}, indent=2)
+        publish.store_publish_signer_fingerprints({}, indent=2)
         with self.assertRaises(FDroidException):
-            common.load_stats_fdroid_signing_key_fingerprints()
+            common.load_publish_signer_fingerprints()
 
     def test_reproducible_binaries_process(self):
         common.config = {}
@@ -153,10 +154,16 @@ class PublishTest(unittest.TestCase):
         with open(os.path.join(metadata_dir, 'com.politedroid.yml'), 'a') as fp:
             fp.write('\nBinaries: https://placeholder/foo%v.apk\n')
         os.mkdir(os.path.join(self.testdir, 'unsigned'))
-        shutil.copy('repo/com.politedroid_6.apk', os.path.join(self.testdir, 'unsigned'))
+        shutil.copy(
+            'repo/com.politedroid_6.apk', os.path.join(self.testdir, 'unsigned')
+        )
         os.mkdir(os.path.join(self.testdir, 'unsigned', 'binaries'))
-        shutil.copy('repo/com.politedroid_6.apk',
-                    os.path.join(self.testdir, 'unsigned', 'binaries', 'com.politedroid_6.binary.apk'))
+        shutil.copy(
+            'repo/com.politedroid_6.apk',
+            os.path.join(
+                self.testdir, 'unsigned', 'binaries', 'com.politedroid_6.binary.apk'
+            ),
+        )
 
         os.chdir(self.testdir)
         with mock.patch.object(sys, 'argv', ['fdroid fakesubcommand']):
@@ -200,7 +207,9 @@ class PublishTest(unittest.TestCase):
         publish.config['keystorepass'] = '123456'
         publish.config['keypass'] = '654321'
         publish.config['keystore'] = "keystore.jks"
-        publish.config['keydname'] = 'CN=Birdman, OU=Cell, O=Alcatraz, L=Alcatraz, S=California, C=US'
+        publish.config[
+            'keydname'
+        ] = 'CN=Birdman, OU=Cell, O=Alcatraz, L=Alcatraz, S=CA, C=US'
         os.chdir(self.testdir)
         keystore = jks.KeyStore.new("jks", [])
         keystore.save(publish.config['keystore'], publish.config['keystorepass'])
@@ -210,7 +219,9 @@ class PublishTest(unittest.TestCase):
         self.assertFalse(publish.create_key_if_not_existing("newalias"))
         self.assertTrue(publish.create_key_if_not_existing("anotheralias"))
 
-        keystore = jks.KeyStore.load(publish.config['keystore'], publish.config['keystorepass'])
+        keystore = jks.KeyStore.load(
+            publish.config['keystore'], publish.config['keystorepass']
+        )
         self.assertCountEqual(keystore.private_keys, ["newalias", "anotheralias"])
         for alias, pk in keystore.private_keys.items():
             self.assertFalse(pk.is_decrypted())
@@ -235,7 +246,9 @@ class PublishTest(unittest.TestCase):
                 publish.status_update_json([], [])
                 with open('repo/status/publish.json') as fp:
                     data = json.load(fp)
-                self.assertEqual(shutil.which(publish.config['apksigner']), data['apksigner'])
+                self.assertEqual(
+                    shutil.which(publish.config['apksigner']), data['apksigner']
+                )
 
                 publish.config = {}
                 common.fill_config_defaults(publish.config)
@@ -246,19 +259,22 @@ class PublishTest(unittest.TestCase):
                 self.assertEqual(publish.config['jarsigner'], data['jarsigner'])
                 self.assertEqual(publish.config['keytool'], data['keytool'])
 
+    @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
     def test_sign_then_implant_signature(self):
         os.chdir(self.testdir)
 
         common.options = VerboseFalseOptions
         config = common.read_config()
         if 'apksigner' not in config:
-            self.skipTest('SKIPPING test_sign_then_implant_signature, apksigner not installed!')
+            self.skipTest(
+                'SKIPPING test_sign_then_implant_signature, apksigner not installed!'
+            )
         config['repo_keyalias'] = 'sova'
         config['keystorepass'] = 'r9aquRHYoI8+dYz6jKrLntQ5/NJNASFBacJh7Jv2BlI='
         config['keypass'] = 'r9aquRHYoI8+dYz6jKrLntQ5/NJNASFBacJh7Jv2BlI='
         shutil.copy(basedir / 'keystore.jks', self.testdir)
         config['keystore'] = 'keystore.jks'
-        config['keydname'] = 'CN=Birdman, OU=Cell, O=Alcatraz, L=Alcatraz, S=California, C=US'
+        config['keydname'] = 'CN=Birdman, OU=Cell, O=Alcatraz, L=Alcatraz, S=CA, C=US'
         publish.config = config
         common.config = config
 
@@ -284,7 +300,9 @@ class PublishTest(unittest.TestCase):
         # sign the unsigned APK
         self.assertTrue(os.path.exists(unsigned))
         self.assertFalse(os.path.exists(signed))
-        with mock.patch('sys.argv', ['fdroid publish', '%s:%d' % (app.id, versionCode)]):
+        with mock.patch(
+            'sys.argv', ['fdroid publish', '%s:%d' % (app.id, versionCode)]
+        ):
             publish.main()
         self.assertFalse(os.path.exists(unsigned))
         self.assertTrue(os.path.exists(signed))
@@ -293,7 +311,9 @@ class PublishTest(unittest.TestCase):
             signatures.main()
         self.assertTrue(
             os.path.exists(
-                os.path.join('metadata', 'org.fdroid.ci', 'signatures', '1', 'MANIFEST.MF')
+                os.path.join(
+                    'metadata', 'org.fdroid.ci', 'signatures', '1', 'MANIFEST.MF'
+                )
             )
         )
         os.remove(signed)
@@ -302,11 +322,14 @@ class PublishTest(unittest.TestCase):
         shutil.copy(testapk, unsigned)
         self.assertTrue(os.path.exists(unsigned))
         self.assertFalse(os.path.exists(signed))
-        with mock.patch('sys.argv', ['fdroid publish', '%s:%d' % (app.id, versionCode)]):
+        with mock.patch(
+            'sys.argv', ['fdroid publish', '%s:%d' % (app.id, versionCode)]
+        ):
             publish.main()
         self.assertFalse(os.path.exists(unsigned))
         self.assertTrue(os.path.exists(signed))
 
+    @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
     def test_exit_on_error(self):
         """Exits properly on errors, with and without --error-on-failed.
 
@@ -333,9 +356,7 @@ class PublishTest(unittest.TestCase):
         config['keypass'] = 'r9aquRHYoI8+dYz6jKrLntQ5/NJNASFBacJh7Jv2BlI='
         shutil.copy(basedir / 'keystore.jks', self.testdir)
         config['keystore'] = 'keystore.jks'
-        config[
-            'keydname'
-        ] = 'CN=Birdman, OU=Cell, O=Alcatraz, L=Alcatraz, S=California, C=US'
+        config['keydname'] = 'CN=Birdman, OU=Cell, O=Alcatraz, L=Alcatraz, S=CA, C=US'
         publish.config = config
         common.config = config
 
