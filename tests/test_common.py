@@ -3458,15 +3458,15 @@ class UnsafePermissionsTest(SetUpTearDownMixin, unittest.TestCase):
     def test_config_perm_env_warning(self):
         os.environ['keypass'] = 'supersecret'
         fdroidserver.common.write_config_file('keypass: {env: keypass}')
-        with self.assertLogs(level=logging.WARNING) as lw:
+        with self.assertLogs(level=logging.DEBUG) as lw:
             fdroidserver.common.read_config()
-            self.assertTrue('unsafe' in lw.output[0])
-            self.assertEqual(1, len(lw.output))
+            self.assertTrue('unsafe' in lw.output[1])
+            self.assertEqual(2, len(lw.output))
 
     @mock.patch.dict(os.environ, {'PATH': os.getenv('PATH')}, clear=True)
     def test_config_perm_unset_env_no_warning(self):
         fdroidserver.common.write_config_file('keypass: {env: keypass}')
-        with self.assertLogs(level=logging.WARNING) as lw:
+        with self.assertLogs(level=logging.DEBUG) as lw:
             fdroidserver.common.read_config()
             self.assertTrue('unsafe' not in lw.output[0])
-            self.assertEqual(1, len(lw.output))
+            self.assertEqual(2, len(lw.output))

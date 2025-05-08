@@ -608,7 +608,7 @@ def read_config():
             # meaning, ensure there is always a trailing slash
             rootstr = d.get('url')
             if not rootstr:
-                logging.error('serverwebroot: has blank value!')
+                logging.debug('serverwebroot: has blank value!')
                 continue
             if rootstr[-1] != '/':
                 rootstr += '/'
@@ -647,7 +647,7 @@ def read_config():
                         config[configname] = env
                     else:
                         confignames_to_delete.add(configname)
-                        logging.error(_('Environment variable {var} from {configname} is not set!')
+                        logging.debug(_('Environment variable {var} from {configname} is not set!')
                                       .format(var=k, configname=configname))
                 else:
                     confignames_to_delete.add(configname)
@@ -689,7 +689,7 @@ def expand_env_dict(s):
         var = s['env']
         s = os.getenv(var)
         if not s:
-            logging.error(
+            logging.debug(
                 _('Environment variable {{env: {var}}} is not set!').format(var=var)
             )
             return
