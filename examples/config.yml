@@ -282,6 +282,18 @@
 # that case, mirrors: should be removed from this file (config.yml).
 
 
+# It is possible to run a separate buildserver instance which rebuilds
+# all the apps in the repo to verify that the release builds match the
+# source exactly.  This is known as a "verification server".  Here you
+# can add a base URL for the verification server that this repo
+# officially supports. Clients can then use this to link to the
+# verification server's page for a given package.  For more
+# information, see:
+# https://gitlab.com/fdroid/fdroid-verification-server
+#
+# reproducibility_status_base_url: https://Verification.MyFirstFDroidRepo.org/
+
+
 # optionally specify which identity file to use when using rsync or git over SSH
 #
 # identity_file: ~/.ssh/fdroid_id_rsa

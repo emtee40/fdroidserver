@@ -1220,8 +1220,7 @@ def main():
                                          "developer supplied reference "
                                          "binaries: '{path}'"
                                          .format(path=binaries_dir))
-                        url = url.replace('%v', build.versionName)
-                        url = url.replace('%c', str(build.versionCode))
+                        url = common.replace_binaries_vars(url, build)
                         logging.info("...retrieving " + url)
                         of = re.sub(r'\.apk$', '.binary.apk', common.get_release_filename(app, build))
                         of = os.path.join(binaries_dir, of)

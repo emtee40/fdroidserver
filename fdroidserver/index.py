@@ -152,11 +152,6 @@ def _should_file_be_generated(path, magic_string):
 
 
 def make_website(apps, repodir, repodict):
-    _ignored, repo_pubkey_fingerprint = extract_pubkey()
-    repo_pubkey_fingerprint_stripped = repo_pubkey_fingerprint.replace(" ", "")
-    link = repodict["address"]
-    link_fingerprinted = ('{link}?fingerprint={fingerprint}'
-                          .format(link=link, fingerprint=repo_pubkey_fingerprint_stripped))
     # do not change this string, as it will break updates for files with older versions of this string
     autogenerate_comment = "auto-generated - fdroid index updates will overwrite this file"
 
@@ -168,6 +163,13 @@ def make_website(apps, repodir, repodict):
 
     if _should_file_be_generated(html_file, autogenerate_comment):
         import qrcode
+
+        _ignored, repo_pubkey_fingerprint = extract_pubkey()
+        repo_pubkey_fingerprint_stripped = repo_pubkey_fingerprint.replace(" ", "")
+        link = repodict["address"]
+        link_fingerprinted = '{link}?fingerprint={fingerprint}'.format(
+            link=link, fingerprint=repo_pubkey_fingerprint_stripped
+        )
         qrcode.make(link_fingerprinted).save(os.path.join(repodir, "index.png"))
         with open(html_file, 'w') as f:
             name = repodict["name"]
@@ -499,7 +501,6 @@ def package_metadata(app, repodir):
     meta = {}
     for element in (
         "added",
-        # "binaries",
         "Categories",
         "Changelog",
         "IssueTracker",
@@ -662,10 +663,19 @@ def convert_version(version, app, repodir):
             if localized:
                 ver["whatsNew"] = localized
 
+    binaries = app.get("Binaries")
+    if binaries:
+        ver['binary'] = common.replace_binaries_vars(binaries, version)
+
+    whatsNew_not_set = True
     for build in builds:
-        if build['versionCode'] == version['versionCode'] and "whatsNew" in build:
-            ver["whatsNew"] = build["whatsNew"]
-            break
+        if build['versionCode'] == version['versionCode']:
+            binary = build.get('binary')
+            if binary:
+                ver['binary'] = common.replace_binaries_vars(binary, version)
+            if "whatsNew" in build and whatsNew_not_set:
+                ver["whatsNew"] = build["whatsNew"]
+                whatsNew_not_set = False
 
     return ver
 
@@ -694,6 +704,8 @@ def v2_repo(repodict, repodir, archive):
         repo["mirrors"] = repodict["mirrors"]
     if "webBaseUrl" in repodict:
         repo["webBaseUrl"] = repodict["webBaseUrl"]
+    if 'reproducibility_status_base_url' in common.config:
+        repo["reproducibilityStatusBaseUrl"] = common.config['reproducibility_status_base_url']
 
     repo["timestamp"] = repodict["timestamp"]
 
@@ -803,6 +815,9 @@ def make_v2(apps, packages, repodir, repodict, requestsdict, signer_fingerprints
         else:
             json.dump(output, fp, default=_index_encoder_default, ensure_ascii=False)
 
+    signer_index = 'repo/signer-index.json'
+    if os.path.exists(signer_index):
+        entry["signerIndex"] = common.file_entry(signer_index)
     entry["index"] = common.file_entry(index_file)
     entry["index"]["numPackages"] = len(output.get("packages", []))
 
@@ -891,7 +906,7 @@ def make_v1(apps, packages, repodir, repodict, requestsdict, signer_fingerprints
                 continue
             if k in ('Builds', 'metadatapath',
                      'ArchivePolicy', 'AutoName', 'AutoUpdateMode', 'MaintainerNotes',
-                     'Provides', 'Repo', 'RepoType', 'RequiresRoot',
+                     'Binaries', 'Provides', 'Repo', 'RepoType', 'RequiresRoot',
                      'UpdateCheckData', 'UpdateCheckIgnore', 'UpdateCheckMode',
                      'UpdateCheckName', 'NoSourceSince', 'VercodeOperation',
                      'summary', 'description', 'promoGraphic', 'screenshots', 'whatsNew',

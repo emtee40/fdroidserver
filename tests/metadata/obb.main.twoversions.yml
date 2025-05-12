@@ -8,6 +8,21 @@ AutoName: OBB Two Versions
 
 RepoType: git
 Repo: https://github.com/eighthave/urzip.git
+Binaries: https://obbmaintwoversions.com/releases/OBBMainTwoVersions-%v.apk
+
+Builds:
+  - versionName: '0.1'
+    versionCode: 1101613
+    commit: ad865b57bf3ac59580f38485608a9b1dda4fa7dc
+
+  - versionName: '0.1'
+    versionCode: 1101615
+    commit: 456bd615f3fbe6dff06433928cf7ea20073601fb
+    binary: https://obbmaintwoversions.com/releases/OBBMainTwoVersions-%c.apk
+
+  - versionName: '0.1'
+    versionCode: 1101617
+    commit: v0.1
 
 AutoUpdateMode: None
 UpdateCheckMode: None
