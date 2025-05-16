@@ -453,6 +453,76 @@ class BuildTest(unittest.TestCase):
                 self.assertTrue(ndk_dir.exists())
                 self.assertTrue(os.path.exists(config['ndk_paths'][ndk_version]))
 
+    def test_build_local_sudo(self):
+        """Test if `fdroid build --on-server` removes sudo"""
+        with tempfile.TemporaryDirectory() as testdir, TmpCwd(testdir):
+            config = {
+                'ndk_paths': {},
+                'sdk_path': tempfile.mkdtemp(prefix='android-sdk-'),
+            }
+            fdroidserver.common.config = config
+            fdroidserver.build.config = config
+            fdroidserver.build.options = mock.Mock()
+            fdroidserver.build.options.scan_binary = False
+            fdroidserver.build.options.notarball = True
+            fdroidserver.build.options.skipscan = True
+            fdroidserver.build.options.debug = False
+
+            app = fdroidserver.metadata.App()
+            app.id = 'mocked.app.id'
+            build = fdroidserver.metadata.Build()
+            build.commit = '1.0'
+            build.output = app.id + '.apk'
+            build.versionCode = 1
+            build.versionName = '1.0'
+            vcs = mock.Mock()
+
+            def make_fake_apk(output, build):
+                with open(build.output, 'w') as fp:
+                    fp.write('APK PLACEHOLDER')
+                return output
+
+            fdroidopen = mock.Mock()
+
+            fdroidopen.return_value = FakeProcess
+
+            # use "as _ignored" just to make a pretty layout
+            with mock.patch(
+                'fdroidserver.common.replace_build_vars', wraps=make_fake_apk
+            ) as _ignored, mock.patch(
+                'fdroidserver.common.get_native_code', return_value='x86'
+            ) as _ignored, mock.patch(
+                'fdroidserver.common.get_apk_id',
+                return_value=(app.id, build.versionCode, build.versionName),
+            ) as _ignored, mock.patch(
+                'fdroidserver.common.is_debuggable_or_testOnly', return_value=False
+            ) as _ignored, mock.patch(
+                'fdroidserver.common.sha256sum',
+                return_value='ad7ce5467e18d40050dc51b8e7affc3e635c85bd8c59be62de32352328ed467e',
+            ) as _ignored, mock.patch(
+                'fdroidserver.common.is_debuggable_or_testOnly', return_value=False
+            ) as _ignored, mock.patch(
+                'fdroidserver.build.FDroidPopen', fdroidopen
+            ) as fdroidopen:
+                _ignored  # silence the linters
+                fdroidserver.build.build_local(
+                    app,
+                    build,
+                    vcs,
+                    build_dir=testdir,
+                    output_dir=testdir,
+                    log_dir=os.getcwd(),
+                    srclib_dir=None,
+                    extlib_dir=None,
+                    tmp_dir=None,
+                    force=False,
+                    onserver=True,
+                    refresh=False,
+                )
+                fdroidopen.assert_called_with(
+                    ['sudo', 'SUDO_FORCE_REMOVE=yes', 'dpkg', '--purge', 'sudo']
+                )
+
     def test_build_local_clean(self):
         """Test if `fdroid build` cleans ant and gradle build products"""
         os.chdir(self.testdir)
