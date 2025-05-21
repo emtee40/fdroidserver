@@ -766,8 +766,11 @@ def build_local(app, build, vcs, build_dir, output_dir, log_dir, srclib_dir, ext
         # If we build with gradle flavours with gradle plugin >= 3.0 the APK will be in
         # a subdirectory corresponding to the flavour command used, but with different
         # capitalization.
-        if flavours_cmd:
-            apk_dirs.append(os.path.join(root_dir, 'build', 'outputs', 'apk', transform_first_char(flavours_cmd, str.lower), 'release'))
+        if flavours:
+            root = os.path.join(root_dir, 'build', 'outputs', 'apk')
+            for d in os.listdir(root):
+                if d.lower() == flavours_cmd.lower():
+                    apk_dirs.append(os.path.join(root, d, 'release'))
         for apks_dir in apk_dirs:
             for apkglob in ['*-release-unsigned.apk', '*-unsigned.apk', '*.apk']:
                 apks = glob.glob(os.path.join(apks_dir, apkglob))
