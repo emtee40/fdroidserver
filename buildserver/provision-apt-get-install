@@ -110,9 +110,7 @@ packages="
  curl
  dexdump
  fdroidserver
- git-svn
  gnupg
- mercurial
  patch
  python3-magic
  python3-packaging
