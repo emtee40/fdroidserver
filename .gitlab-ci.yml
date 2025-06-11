@@ -206,6 +206,8 @@ debian_testing_rclone:
 
     # Dummy repo folder
     - mkdir -p fdroid/testrepo && echo "<fdroid/>" > fdroid/testrepo/index.xml
+  script:
+    - echo "This is our test"
 
 
 # Test using latest LTS set up with the PPA, including Recommends.
