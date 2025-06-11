@@ -175,7 +175,7 @@ debian_testing_rclone:
   before_script:
     - apt-get update -qq && apt-get install -y curl jq
     # Wait for MinIO to be ready
-    - until curl -sf http://minio:9000/minio/health/ready; do echo "waiting for minio…";
+    - until curl -sf http://minio:9000/minio/health/ready; do echo "waiting for minio…"; sleep 2; done
   script:
     - apt-get install
         aapt
