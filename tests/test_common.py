@@ -2031,8 +2031,8 @@ class CommonTest(SetUpTearDownMixin, unittest.TestCase):
 
     @mock.patch.dict(os.environ, {'PATH': os.getenv('PATH')}, clear=True)
     def test_config_lazy_load_env_vars(self):
-        """
-        Test the environment variables in config.yml is lazy loaded.
+        """Test the environment variables in config.yml is lazy loaded.
+
         It shouldn't throw errors when read the config if the environment variables are
         not set. It should throw errors when the variables are get from the config.
         """
@@ -2056,15 +2056,21 @@ class CommonTest(SetUpTearDownMixin, unittest.TestCase):
         with self.assertRaises(KeyError):
             config['gpghome']
 
-        # KeyError should be raised if an environment variable is not set
-        with self.assertRaises(KeyError):
-            config['keypass']
-
         self.assertEqual(config.get('gpghome', 'gpg'), 'gpg')
         os.environ.update({key: f"{key}supersecret" for key in ["serverwebroot", "mirror1", "mirror2", "keystorepass"]})
         self.assertEqual(config['keystorepass'], 'keystorepasssupersecret')
         self.assertEqual(config['serverwebroot'], [{'url': 'serverwebrootsupersecret/'}])
         self.assertEqual(config['servergitmirrors'], [{'url': 'mirror1supersecret'}, {'url': 'mirror2supersecret'}])
+
+    @mock.patch.dict(os.environ, {'PATH': os.getenv('PATH')}, clear=True)
+    def test_config_lazy_load_env_vars_not_set(self):
+        os.chdir(self.testdir)
+        fdroidserver.common.write_config_file('keypass: {env: keypass}')
+        fdroidserver.common.read_config()
+        with self.assertLogs(level=logging.ERROR) as lw:
+            fdroidserver.common.config['keypass']
+            self.assertTrue('is not set' in lw.output[0])
+            self.assertEqual(1, len(lw.output))
 
     @mock.patch.dict(os.environ, {'PATH': os.getenv('PATH')}, clear=True)
     def test_test_sdk_exists_fails_on_bad_sdk_path(self):

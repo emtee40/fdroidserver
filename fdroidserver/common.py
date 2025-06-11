@@ -575,15 +575,16 @@ class _Config(dict):
                 self.loaded[key] = parse_list_of_dicts(value)
 
             elif isinstance(value, dict) and 'env' in value and len(value) == 1:
-                var = os.getenv(value['env'])
-                if var:
-                    self.loaded[key] = var
+                var = value['env']
+                if var in os.environ:
+                    self.loaded[key] = os.getenv(var)
                 else:
                     logging.error(
                         _(
                             'Environment variable {var} from {configname} is not set!'
                         ).format(var=value['env'], configname=key)
                     )
+                    self.loaded[key] = None
             else:
                 self.loaded[key] = value
 
