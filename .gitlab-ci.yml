@@ -125,6 +125,22 @@ debian_testing:
   <<: *apt-template
   rules:
     - if: $CI_COMMIT_BRANCH == "master" && $CI_PROJECT_PATH == "fdroid/fdroidserver"
+  services:
+    - name: quay.io/minio/minio
+      alias: minio
+      variables:
+        MINIO_ROOT_USER: minioadmin
+        MINIO_ROOT_PASSWORD: minioadmin
+        MINIO_DEFAULT_BUCKETS: testbucket
+  variables:
+    RCLONE_CONFIG: /tmp/rclone.conf
+    S3_ACCESS_KEY: minioadmin
+    S3_SECRET_KEY: minioadmin
+    S#_BUCKET: testbucket
+  before_script:
+    - apt-get install -y curl jq
+    # Wait for MinIO to be ready
+    - until curl -sf http://minio:9000/minio/health/ready; do echo "waiting for minio…"; 
   script:
     - apt-get install
         aapt
@@ -140,6 +156,7 @@ debian_testing:
         python3-libcloud
         python3-pycountry
         python3-setuptools
+        rclone
         sdkmanager
     - python3 -c 'import fdroidserver'
     - python3 -c 'import androguard'
