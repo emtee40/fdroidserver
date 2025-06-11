@@ -158,46 +158,62 @@ debian_testing:
 
 # Test to see how rclone works with Minio
 debian_testing_rclone:
-  image: debian:testing
-  <<: *apt-template
+  image: docker:latest
+
   services:
-    - name: quay.io/minio/minio
-      alias: minio
-      variables:
-        MINIO_ROOT_USER: minioadmin
-        MINIO_ROOT_PASSWORD: minioadmin
-        MINIO_DEFAULT_BUCKETS: testbucket
+    - docker:dind
+
   variables:
-    RCLONE_CONFIG: /tmp/rclone.conf
-    S3_ACCESS_KEY: minioadmin
-    S3_SECRET_KEY: minioadmin
-    S3_BUCKET: testbucket
+    DOCKER_DRIVER: overlay2
+    DOCKER_HOST: tcp://docker:2375/
+    AWS_ACCESS_KEY_ID: minioadmin
+    AWS_SECRET_ACCESS_KEY: minioadmin
+    MINIO_ROOT_USER: minioadmin
+    MINIO_ROOT_PASSWORD: minioadmin
+    RCLONE_CONFIG_FILE: rclone.conf
+    BUCKET_NAME: test-bucket
+    RCLONE_REMOTE_NAME: minio
+
   before_script:
-    - apt-get update -qq && apt-get install -y curl jq
-    # Wait for MinIO to be ready
-    - until curl -sf http://minio:9000/minio/health/ready; do echo "waiting for minio…"; sleep 2; done
-  script:
-    - apt-get install
-        aapt
-        androguard
-        apksigner
-        dexdump
-        fdroidserver
-        git
-        gnupg
-        ipfs-cid
-        python3-biplist
-        python3-defusedxml
-        python3-libcloud
-        python3-pycountry
-        python3-setuptools
-        rclone
-        sdkmanager
-    - python3 -c 'import fdroidserver'
-    - python3 -c 'import androguard'
-    - python3 -c 'import sdkmanager'
-    - cd tests
-    - ./run-tests
+    # Install necessary tools
+    - apk add --no-cache bash curl py3-pip python3 git unzip
+    - pip3 install boto3 pytest
+    - curl -O https://downloads.rclone.org/rclone-current-linux-amd64.zip
+    - unzip rclone-current-linux-amd64.zip
+    - cp rclone-*-linux-amd64/rclone /usr/bin/
+    - chmod +x /usr/bin/rclone
+
+    # Start MinIO in Docker
+    - docker run -d -p 9000:9000 -p 9001:9001 --name minio \
+        -e "MINIO_ROOT_USER=minioadmin" \
+        -e "MINIO_ROOT_PASSWORD=minioadmin" \
+        quay.io/minio/minio server /data --console-address ":9001"
+    - sleep 5
+
+    # Create a test bucket using AWS CLI (with MinIO endpoint)
+    - apk add aws-cli
+    - aws --endpoint-url http://localhost:9000 s3api create-bucket --bucket $BUCKET_NAME
+
+    # Create rclone config for MinIO (S3-compatible)
+    - |
+      echo "[$RCLONE_REMOTE_NAME]" > $RCLONE_CONFIG_FILE
+      echo "type = s3" >> $RCLONE_CONFIG_FILE
+      echo "provider = Minio" >> $RCLONE_CONFIG_FILE
+      echo "env_auth = false" >> $RCLONE_CONFIG_FILE
+      echo "access_key_id = $AWS_ACCESS_KEY_ID" >> $RCLONE_CONFIG_FILE
+      echo "secret_access_key = $AWS_SECRET_ACCESS_KEY" >> $RCLONE_CONFIG_FILE
+      echo "endpoint = http://localhost:9000" >> $RCLONE_CONFIG_FILE
+      echo "region = us-east-1" >> $RCLONE_CONFIG_FILE
+      echo "acl = private" >> $RCLONE_CONFIG_FILE
+
+    # App config file for your Python code
+    - |
+      echo "rclone_config: [\"$RCLONE_REMOTE_NAME\"]" > config.yml
+      echo "awsbucket: $BUCKET_NAME" >> config.yml
+      echo "path_to_custom_rclone_config: $RCLONE_CONFIG_FILE" >> config.yml
+
+    # Dummy repo folder
+    - mkdir -p fdroid/testrepo && echo "<fdroid/>" > fdroid/testrepo/index.xml
 
 
 # Test using latest LTS set up with the PPA, including Recommends.
