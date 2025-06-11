@@ -140,7 +140,6 @@ debian_testing:
         python3-libcloud
         python3-pycountry
         python3-setuptools
-        rclone
         sdkmanager
     - python3 -c 'import fdroidserver'
     - python3 -c 'import androguard'
