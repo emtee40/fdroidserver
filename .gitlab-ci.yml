@@ -125,6 +125,34 @@ debian_testing:
   <<: *apt-template
   rules:
     - if: $CI_COMMIT_BRANCH == "master" && $CI_PROJECT_PATH == "fdroid/fdroidserver"
+  script:
+    - apt-get install
+        aapt
+        androguard
+        apksigner
+        dexdump
+        fdroidserver
+        git
+        gnupg
+        ipfs-cid
+        python3-biplist
+        python3-defusedxml
+        python3-libcloud
+        python3-pycountry
+        python3-setuptools
+        rclone
+        sdkmanager
+    - python3 -c 'import fdroidserver'
+    - python3 -c 'import androguard'
+    - python3 -c 'import sdkmanager'
+    - cd tests
+    - ./run-tests
+
+
+# Test to see how rclone works with Minio
+debian_testing_rclone:
+  image: debian:testing
+  <<: *apt-template
   services:
     - name: quay.io/minio/minio
       alias: minio
