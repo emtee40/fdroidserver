@@ -154,8 +154,7 @@ debian_testing_rclone:
   services:
     - docker:dind
   script:
-    - docker network create minio-net
-    - docker run -d --network minio-net
+    - docker run -d
       --name minio
       -p 9000:9000 -p 9001:9001
       -e "MINIO_ROOT_USER=minioadmin"
@@ -167,7 +166,7 @@ debian_testing_rclone:
     - aws configure set aws_secret_access_key minioadmin
     - aws configure set default.region us-east-1
     - netstat -tulnp
-    - aws --endpoint-url http://${S3_IP_ADDR}:9000 s3 mb s3://test-bucket
+    - aws --endpoint-url http://docker:9000 s3 mb s3://test-bucket
 
 
 # Test using latest LTS set up with the PPA, including Recommends.
