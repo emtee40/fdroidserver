@@ -150,9 +150,12 @@ debian_testing:
 
 # Test to see how rclone works with Minio
 debian_testing_rclone:
-  image: docker:20.10-dind
+  image: docker:stable # docker:20.10-dind
   services:
     - docker:dind
+  variables:
+     DOCKER_DRIVER: overlay2
+     DOCKER_HOST: tcp://docker:2375/
   script:
     - docker run -d --name minio
       -p 9000:9000 -p 9001:9001
