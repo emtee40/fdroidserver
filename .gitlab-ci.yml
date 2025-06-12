@@ -170,7 +170,6 @@ rclone_aws_s3_mocking:
     - ls
     # - python3 -m venv fdroidserver-venv
     # - source fdroidserver-venv/bin/activate
-    - cd tests
     - python3 -m unittest tests/test_deploy.py
   rules:
     - changes:
