@@ -157,24 +157,32 @@ debian_testing:
 
 
 # Test to see how rclone works with Minio
-debian_testing_rclone:
-  image: docker:stable  #  docker:20.10-dind
+rclone_aws_s3_mocking:
+  image: docker:stable
   services:
     - docker:dind
-  script:
+  before_script:
     - docker run -d
       --name minio
       -p 9000:9000 -p 9001:9001
       -e "MINIO_ROOT_USER=minioadmin"
       -e "MINIO_ROOT_PASSWORD=minioadmin"
       quay.io/minio/minio server /data
-    - S3_IP_ADDR=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' minio)
     - apk add --no-cache curl rclone aws-cli
     - aws configure set aws_access_key_id minioadmin
     - aws configure set aws_secret_access_key minioadmin
     - aws configure set default.region us-east-1
-    - netstat -tulnp
     - aws --endpoint-url http://docker:9000 s3 mb s3://test-bucket
+  script:
+    - apk add --no-cache python3 py3-pip
+    # - python3 -m venv fdroidserver-venv
+    # - source fdroidserver-venv/bin/activate
+    - cd tests
+    - python -m unittest tests/test_deploy.py
+  rules:
+    - changes:
+        - fdroidserver/deploy.py
+        - tests/test_deploy.py
 
 
 # Test using latest LTS set up with the PPA, including Recommends.
