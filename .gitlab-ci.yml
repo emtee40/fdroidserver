@@ -153,46 +153,29 @@ debian_testing_rclone:
   image: docker:latest
 
   services:
-    - docker:dind
-
-  variables:
-    DOCKER_DRIVER: overlay2
-    DOCKER_HOST: tcp://docker:2375/
-    AWS_ACCESS_KEY_ID: minioadmin
-    AWS_SECRET_ACCESS_KEY: minioadmin
-    MINIO_ROOT_USER: minioadmin
-    MINIO_ROOT_PASSWORD: minioadmin
-    RCLONE_CONFIG_FILE: rclone.conf
-    BUCKET_NAME: test-bucket
-    RCLONE_REMOTE_NAME: minio
-
-  before_script:
-    # Install necessary tools
-    - apk add --no-cache bash curl py3-pip python3 git unzip
-    - curl -O https://downloads.rclone.org/rclone-current-linux-amd64.zip
-    - unzip rclone-current-linux-amd64.zip
-    - cp rclone-*-linux-amd64/rclone /usr/bin/
-    - chmod +x /usr/bin/rclone
-
-    # Start MinIO in Docker
-    - docker run -d --name minio -p 9000:9000 -p 9001:9001
-      -e "MINIO_ROOT_USER=minioadmin"
-      -e "MINIO_ROOT_PASSWORD=minioadmin"
-      quay.io/minio/minio server /data --console-address ":9001"
-    - sleep 5
-    - |
-      until curl -f http://localhost:9000/minio/health/live; do
-        echo "Waiting for MinIO to start..."
-        sleep 5
-      done
-    - echo "MinIO is ready!"
-
-    # Create a test bucket using AWS CLI (with MinIO endpoint)
-    - apk add aws-cli
-    - aws --endpoint-url http://localhost:9000 s3api create-bucket --bucket $BUCKET_NAME
+    - name: quay.io/minio/mino:latest
+      alias: minio
+      variables:
+        MINIO_ROOT_USER: minioadmin
+        MINIO_ROOT_PASSWORD: minioadmin
+        MINIO_SERVER_URL: http://minio:9000
   script:
-    - echo "This is our test"
-
+    - apk add --no-cache curl minio-client
+    - echo "Waiting for MinIO to start..."
+    - |
+      for i in $(seq 1 30); do
+        if curl -Is http://minio:9000/minio/health/live | head -n 1 | grep "HTTP/1.1 200 OK"; then
+          echo "MinIO is up!"
+          break
+        fi
+        echo "MinIO not ready yet, waiting 1 second..."
+        sleep 1
+        if [ $i -eq 30 ]; then
+          echo "MinIO did not start within 30 seconds."
+          exit 1
+        fi
+      done
+    - echo "MinIO is ready, proceeding with tests."
 
 # Test using latest LTS set up with the PPA, including Recommends.
 ubuntu_lts_ppa:
