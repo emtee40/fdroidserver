@@ -161,9 +161,6 @@ debian_testing_rclone:
   image: docker:stable  #  docker:20.10-dind
   services:
     - docker:dind
-  variables:
-    DOCKER_DRIVER: overlay2
-    DOCKER_HOST: tcp://docker:2375/
   script:
     - docker run -d --name minio
       -p 9000:9000 -p 9001:9001
@@ -173,6 +170,7 @@ debian_testing_rclone:
     - sleep 5
     - docker ps
     - apk add --no-cache curl
+    - docker inspect minio
     - curl -I http://127.0.0.1:9000/minio/health/ready
 
 
