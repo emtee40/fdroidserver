@@ -160,6 +160,8 @@ debian_testing_rclone:
       -e "MINIO_ROOT_PASSWORD=minioadmin"
       quay.io/minio/minio server /data --console-address ":9001"
     - docker ps
+    - apk add --no-cache curl
+    - curl -I http://localhost:9000/minio/health/ready
 
 
 # Test using latest LTS set up with the PPA, including Recommends.
