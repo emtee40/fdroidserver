@@ -170,6 +170,7 @@ debian_testing_rclone:
     - S3_IP_ADDR=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' minio)
     - apk add --no-cache curl rclone
     - curl -I http://$S3_IP_ADDR:9000/minio/health/live
+    - echo $S3_IP_ADDR
 
 
 # Test using latest LTS set up with the PPA, including Recommends.
