@@ -204,7 +204,6 @@ class DeployTest(unittest.TestCase):
         fdroidserver.deploy.update_remote_storage_with_rclone('repo')
         mock_call.assert_called_once()
 
-
     def test_update_remote_storage_with_rclone_and_minio(self):
         os.chdir(self.testdir)
         repo = Path('repo')
@@ -249,7 +248,6 @@ class DeployTest(unittest.TestCase):
         bucket_path = str_bucket_content.split()[-1]
         expected_bucket_path = 'fdroid/repo/SpeedoMeterApp.main_1.apk'
         self.assertEqual(bucket_path, expected_bucket_path)
-
 
     def test_update_serverwebroot(self):
         """rsync works with file paths, so this test uses paths for the URLs"""
