@@ -154,7 +154,7 @@ debian_testing_rclone:
   services:
     - docker:dind
   script:
-    - docker newtwork create minio-net
+    - docker network create minio-net
     - docker run -d --network minio-net
       --name minio
       -p 9000:9000 -p 9001:9001
