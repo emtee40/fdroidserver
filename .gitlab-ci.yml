@@ -181,17 +181,23 @@ debian_testing_rclone:
     - unzip rclone-current-linux-amd64.zip
     - cp rclone-*-linux-amd64/rclone /usr/bin/
     - chmod +x /usr/bin/rclone
-    - wget https://raw.githubusercontent.com/vishnubob/wait-for-it/master/wait-for-it.sh
-    - chmod +x wait-for-it.sh
 
     # Start MinIO in Docker
-    - docker run -d -p 9000:9000 -p 9001:9001 --name minio quay.io/minio/minio server /data --console-address ":9001"
+    - docker run -d --name minio -p 9000:9000 -p 9001:9001
+      -e "MINIO_ROOT_USER=minioadmin"
+      -e "MINIO_ROOT_PASSWORD=minioadmin"
+      quay.io/minio/minio server /data --console-address ":9001"
     - sleep 5
-    - ./wait-for-it.sh -h localhost -p 9000 -t 120
+    - |
+      until curl -f http://localhost:9000/minio/health/live; do
+        echo "Waiting for MinIO to start..."
+        sleep 5
+      done
+    - echo "MinIO is ready!"
 
     # Create a test bucket using AWS CLI (with MinIO endpoint)
     - apk add aws-cli
-    - aws --endpoint-url http://minio:9000 s3api create-bucket --bucket $BUCKET_NAME
+    - aws --endpoint-url http://localhost:9000 s3api create-bucket --bucket $BUCKET_NAME
   script:
     - echo "This is our test"
 
