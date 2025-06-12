@@ -161,29 +161,27 @@ debian_testing_rclone:
   image: docker:latest
 
   services:
-    - name: quay.io/minio/mino:latest
-      alias: minio
-      variables:
-        MINIO_ROOT_USER: minioadmin
-        MINIO_ROOT_PASSWORD: minioadmin
-        MINIO_SERVER_URL: http://minio:9000
+    - docker:dind
+
+  variables:
+    DOCKER_DRIVER: overlay2
+    DOCKER_HOST: tcp://docker:2375/
   script:
-    - apk add --no-cache curl minio-client
-    - echo "Waiting for MinIO to start..."
+    - docker run -d --name minio \
+      -p 9000:9000 -p 9001:9001 \
+      -e "MINIO_ROOT_USER=minioadmin" \
+      -e "MINIO_ROOT_PASSWORD=minioadmin" \
+      quay.io/minio/minio server /data --console-address ":9001"
+
+    # Wait for MinIO to be ready
+    - apk add --no-cache curl
     - |
-      for i in $(seq 1 30); do
-        if curl -Is http://minio:9000/minio/health/live | head -n 1 | grep "HTTP/1.1 200 OK"; then
-          echo "MinIO is up!"
-          break
-        fi
-        echo "MinIO not ready yet, waiting 1 second..."
-        sleep 1
-        if [ $i -eq 30 ]; then
-          echo "MinIO did not start within 30 seconds."
-          exit 1
-        fi
+      echo "Waiting for MinIO to start..."
+      until curl -f -s http://localhost:9000/minio/health/live; do
+        sleep 5
       done
-    - echo "MinIO is ready, proceeding with tests."
+    - echo "MinIO is ready!
+
 
 # Test using latest LTS set up with the PPA, including Recommends.
 ubuntu_lts_ppa:
