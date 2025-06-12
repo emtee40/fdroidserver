@@ -2,7 +2,9 @@
 
 import configparser
 import os
+import shlex
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +13,8 @@ from unittest import mock
 import git
 
 import fdroidserver
+import fdroidserver.common
+import fdroidserver.deploy
 from .shared_test_code import TmpCwd, mkdtemp, VerboseFalseOptions
 
 basedir = Path(__file__).parent
@@ -199,6 +203,53 @@ class DeployTest(unittest.TestCase):
         }
         fdroidserver.deploy.update_remote_storage_with_rclone('repo')
         mock_call.assert_called_once()
+
+
+    def test_update_remote_storage_with_rclone_and_minio(self):
+        os.chdir(self.testdir)
+        repo = Path('repo')
+        repo.mkdir(parents=True, exist_ok=True)
+        shutil.copy('SpeedoMeterApp.main_1.apk', repo)
+        repo_section = str(repo)
+
+        # write out config for test use
+        rclone_config = configparser.ConfigParser()
+        rclone_config.add_section("test-minio-config")
+        rclone_config.set("test-minio-config", "type", "s3")
+        rclone_config.set("test-minio-config", "provider", "Minio")
+        rclone_config.set("test-minio-config", "endpoint", "http://docker:9000")
+        rclone_config.set("test-minio-config", "acl", "public-read")
+        rclone_config.set("test-minio-config", "env_auth", "true")
+        rclone_config.set("test-minio-config", "region", "us-east-1")
+        rclone_config.set("test-minio-config", "access_key_id", "minioadmin")
+        rclone_config.set("test-minio-config", "secret_access_key", "minioadmin")
+
+        rclone_config_path = Path('rclone_config_path')
+        rclone_config_path.mkdir(parents=True, exist_ok=True)
+        rclone_file = rclone_config_path / 'rclone-minio.conf'
+        with open(rclone_file, "w") as configfile:
+            rclone_config.write(configfile)
+
+        # set up config for run
+        fdroidserver.deploy.config['awsbucket'] = "test-bucket"
+        fdroidserver.deploy.config['rclone_config'] = "test-minio-config"
+        fdroidserver.deploy.config['path_to_custom_rclone_config'] = str(rclone_file)
+        fdroidserver.common.options = VerboseFalseOptions
+
+        # call function
+        fdroidserver.deploy.update_remote_storage_with_rclone(
+            repo_section, is_index_only=False
+        )
+
+        # check if items are available
+        cmd = "aws s3 ls s3://test-bucket --recursive --endpoint-url http://docker:9000"
+        aws_cmd = shlex.split(cmd)
+        bucket_content = subprocess.check_output(aws_cmd)
+        str_bucket_content = bucket_content.decode('utf-8')
+        bucket_path = str_bucket_content.split()[-1]
+        expected_bucket_path = 'fdroid/repo/SpeedoMeterApp.main_1.apk'
+        self.assertEqual(bucket_path, expected_bucket_path)
+
 
     def test_update_serverwebroot(self):
         """rsync works with file paths, so this test uses paths for the URLs"""
