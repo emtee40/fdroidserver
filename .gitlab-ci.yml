@@ -173,10 +173,13 @@ debian_testing_rclone:
     - unzip rclone-current-linux-amd64.zip
     - cp rclone-*-linux-amd64/rclone /usr/bin/
     - chmod +x /usr/bin/rclone
+    - wget https://raw.githubusercontent.com/vishnubob/wait-for-it/master/wait-for-it.sh
+    - chmod +x wait-for-it.sh
 
     # Start MinIO in Docker
     - docker run -d -p 9000:9000 -p 9001:9001 --name minio quay.io/minio/minio server /data --console-address ":9001"
     - sleep 5
+    - ./wait-for-it.sh -h localhost -p 9000 -t 60
 
     # Create a test bucket using AWS CLI (with MinIO endpoint)
     - apk add aws-cli
