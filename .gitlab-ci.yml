@@ -162,7 +162,9 @@ debian_testing_rclone:
   services:
     - docker:dind
   script:
-    - docker run -d --name minio
+    - docker newtwork create minio-net
+    - docker run -d --network minio-net
+      --name minio
       -p 9000:9000 -p 9001:9001
       -e "MINIO_ROOT_USER=minioadmin"
       -e "MINIO_ROOT_PASSWORD=minioadmin"
