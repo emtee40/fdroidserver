@@ -183,8 +183,7 @@ debian_testing_rclone:
     - chmod +x /usr/bin/rclone
 
     # Start MinIO in Docker
-    - docker run -d -p 9000:9000 -p 9001:9001 --name minio \
-      quay.io/minio/minio server /data --console-address ":9001"
+    - docker run -d -p 9000:9000 -p 9001:9001 --name minio quay.io/minio/minio server /data --console-address ":9001"
     - sleep 5
 
     # Create a test bucket using AWS CLI (with MinIO endpoint)
