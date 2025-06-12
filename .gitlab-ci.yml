@@ -173,7 +173,7 @@ debian_testing_rclone:
     - aws configure set aws_secret_access_key minioadmin
     - aws configure set default.region us-east-1
     - netstat -tulnp
-    - aws --endpoint-url http://$S3_IP_ADDR:9000 s3 mb s3://test-bucket
+    - aws --endpoint-url http://${S3_IP_ADDR}:9000 s3 mb s3://test-bucket
 
 
 # Test using latest LTS set up with the PPA, including Recommends.
