@@ -150,29 +150,14 @@ debian_testing:
 
 # Test to see how rclone works with Minio
 debian_testing_rclone:
-  image: docker:latest
-
-  services:
-    - docker:dind
-
-  variables:
-    DOCKER_DRIVER: overlay2
-    DOCKER_HOST: tcp://docker:2375/
+  image: docker:20.10-dind
   script:
     - docker run -d --name minio
       -p 9000:9000 -p 9001:9001
       -e "MINIO_ROOT_USER=minioadmin"
       -e "MINIO_ROOT_PASSWORD=minioadmin"
       quay.io/minio/minio server /data --console-address ":9001"
-
-    # Wait for MinIO to be ready
-    - apk add --no-cache curl
-    - |
-      echo "Waiting for MinIO to start..."
-      until curl -f -s http://localhost:9000/minio/health/live; do
-        sleep 5
-      done
-    - echo "MinIO is ready!
+    - docker ps
 
 
 # Test using latest LTS set up with the PPA, including Recommends.
