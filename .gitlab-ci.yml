@@ -179,7 +179,7 @@ debian_testing_rclone:
     # Start MinIO in Docker
     - docker run -d -p 9000:9000 -p 9001:9001 --name minio quay.io/minio/minio server /data --console-address ":9001"
     - sleep 5
-    - ./wait-for-it.sh -h localhost -p 9000 -t 60
+    - ./wait-for-it.sh -h localhost -p 9000 -t 120
 
     # Create a test bucket using AWS CLI (with MinIO endpoint)
     - apk add aws-cli
