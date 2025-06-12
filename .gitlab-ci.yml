@@ -188,7 +188,7 @@ debian_testing_rclone:
 
     # Create a test bucket using AWS CLI (with MinIO endpoint)
     - apk add aws-cli
-    - aws --endpoint-url http://localhost:9000 s3api create-bucket --bucket $BUCKET_NAME
+    - aws --endpoint-url http://minio:9000 s3api create-bucket --bucket $BUCKET_NAME
   script:
     - echo "This is our test"
 
