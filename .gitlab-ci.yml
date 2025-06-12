@@ -162,7 +162,7 @@ debian_testing_rclone:
     - sleep 5
     - docker ps
     - apk add --no-cache curl
-    - curl -I http://minio:9000/minio/health/ready
+    - curl -I http://0.0.0.0:9000/minio/health/ready
 
 
 # Test using latest LTS set up with the PPA, including Recommends.
