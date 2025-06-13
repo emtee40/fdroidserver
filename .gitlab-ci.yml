@@ -177,7 +177,7 @@ rclone_aws_s3_mocking:
     - aws --endpoint-url http://docker:9000 s3 mb s3://test-bucket
   script:
     - apk add --no-cache python3 py3-pip
-    - apk add --no-cache git gcc musl-dev py3-gitpython
+    - apk add  git gcc musl-dev py3-gitpython
     - ls
     # - python3 -m venv fdroidserver-venv
     # - source fdroidserver-venv/bin/activate
