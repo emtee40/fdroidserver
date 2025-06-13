@@ -209,7 +209,7 @@ class DeployTest(unittest.TestCase):
         os.chdir(self.testdir)
         repo = Path('repo')
         repo.mkdir(parents=True, exist_ok=True)
-        shutil.copy(FILES/'SpeedoMeterApp.main_1.apk', repo)
+        shutil.copy(FILES / 'SpeedoMeterApp.main_1.apk', repo)
         repo_section = str(repo)
 
         # write out config for test use
