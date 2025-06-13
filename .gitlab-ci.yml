@@ -151,7 +151,6 @@ debian_testing:
 # Test to see how rclone works with Minio
 rclone_aws_s3_mocking:
   image: debian:bookworm
-  <<: *apt-template
   services:
     - name: minio/minio:latest
       alias: minio
@@ -161,8 +160,7 @@ rclone_aws_s3_mocking:
           -p  9000:9000 -p 9001:9001
           -e "MINIO_ROOT_USER=minioadmin"
           -e "MINIO_ROOT_PASSWORD=minioadmin"
-  before_script:
-    - apt update
+  script:
     - apt install
         rclone
         rsync
@@ -174,7 +172,6 @@ rclone_aws_s3_mocking:
     - aws configure set aws_secret_access_key minioadmin
     - aws configure set default.region us-east-1
     - aws --endpoint-url http://minio:9000 s3 mb s3://test-bucket
-  script:
     - python3 -m unittest tests/test_deploy.py
   rules:
     - changes:
