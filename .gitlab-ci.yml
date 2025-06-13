@@ -163,6 +163,7 @@ rclone_aws_s3_mocking:
   services:
     - name: quay.io/minio/minio:latest
       alias: service-minio
+      command: ['-p', '9000:9000', '-p', '9001:9001', '-e', 'MINIO_ROOT_USER=minioadmin', '-e', 'MINIO_ROOT_PASSWORD=minioadmin', 'server', '/data']
   script:
     - apt-get update
     - apt-get install
