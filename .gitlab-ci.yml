@@ -150,7 +150,8 @@ debian_testing:
 
 # Test to see how rclone works with Minio
 rclone_aws_s3_mocking:
-  image: debian:bookworm
+  image: debian:bookworm-slim
+  <<: *apt-template
   services:
     - name: minio/minio:latest
       alias: minio
