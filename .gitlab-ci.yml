@@ -189,6 +189,7 @@ rclone_aws_s3_mocking:
     - aws configure set aws_secret_access_key minioadmin
     - aws configure set default.region us-east-1
     - aws --endpoint-url http://service-minio:9000 s3 mb s3://test-bucket
+    - echo $(git branch -a)
     - python3 -m unittest tests/test_deploy.py
   rules:
     - changes:
