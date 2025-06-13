@@ -158,7 +158,7 @@ debian_testing:
 
 # Test to see how rclone works with Minio
 rclone_aws_s3_mocking:
-  image: debian:bookworm-slim
+  image: okaeri/debian-dind # debian-bullseye
   <<: *apt-template
   services:
     - docker:dind
