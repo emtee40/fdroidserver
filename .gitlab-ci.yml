@@ -150,7 +150,7 @@ debian_testing:
 
 # Test to see how rclone works with Minio
 rclone_aws_s3_mocking:
-  image: alpine:latest
+  image: docker:latest
   services:
     - docker:dind
   before_script:
