@@ -217,7 +217,7 @@ class DeployTest(unittest.TestCase):
         rclone_config.add_section("test-minio-config")
         rclone_config.set("test-minio-config", "type", "s3")
         rclone_config.set("test-minio-config", "provider", "Minio")
-        rclone_config.set("test-minio-config", "endpoint", "http://docker:9000")
+        rclone_config.set("test-minio-config", "endpoint", "http://service-minio:9000")
         rclone_config.set("test-minio-config", "acl", "public-read")
         rclone_config.set("test-minio-config", "env_auth", "true")
         rclone_config.set("test-minio-config", "region", "us-east-1")
@@ -242,7 +242,7 @@ class DeployTest(unittest.TestCase):
         )
 
         # check if items are available
-        cmd = "aws s3 ls s3://test-bucket --recursive --endpoint-url http://docker:9000"
+        cmd = "aws s3 ls s3://test-bucket --recursive --endpoint-url http://service-minio:9000"
         aws_cmd = shlex.split(cmd)
         bucket_content = subprocess.check_output(aws_cmd)
         str_bucket_content = bucket_content.decode('utf-8')
