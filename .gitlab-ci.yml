@@ -178,7 +178,7 @@ rclone_aws_s3_mocking:
     - aws --endpoint-url http://docker:9000 s3 mb s3://test-bucket
   script:
     - apk add --no-cache python3 py3-pip
-    - apk add --no-cache git gcc musl-dev
+    - apk add --no-cache git gcc musl-dev py3-pillow
     - apk add --no-cache py3-defusedxml py3-yaml
     - apk add --no-cache py3-gitpython  py3-asn1crypto
     - ls
