@@ -173,6 +173,7 @@ rclone_aws_s3_mocking:
     - apk add --no-cache py3-defusedxml
     - pip install GitPython
     - ls
+    - python3 --version
     # - python3 -m venv fdroidserver-venv
     # - source fdroidserver-venv/bin/activate
     - python3 -m unittest tests/test_deploy.py
