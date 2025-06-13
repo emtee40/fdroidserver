@@ -164,17 +164,9 @@ rclone_aws_s3_mocking:
     MINIO_ROOT_PASSWORD: minioadmin
   before_script:
     # ensure minio is up before executing tests
-    - apt-get update && apt-get install -y curl
-    - |
-      echo "Waiting for MinIO to be ready..."
-      until curl -s http://service-minio:9000/minio/health/live; do
-        echo "Still waiting for MinIO..."
-        sleep 2
-      done
-    - echo "MinIO is up!"
-  script:
     - apt-get update
-    - apt-get install
+    - apt-get install -y
+        curl
         rclone
         rsync
         apksigner
@@ -185,6 +177,14 @@ rclone_aws_s3_mocking:
         python3-defusedxml
         python3-asn1crypto
         python3-yaml
+    - |
+      echo "Waiting for MinIO to be ready..."
+      until curl -s http://service-minio:9000/minio/health/live; do
+        echo "Still waiting for MinIO..."
+        sleep 2
+      done
+    - echo "MinIO is up!"
+  script:
     - aws configure set aws_access_key_id minioadmin
     - aws configure set aws_secret_access_key minioadmin
     - aws configure set default.region us-east-1
