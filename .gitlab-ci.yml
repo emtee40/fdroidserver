@@ -161,7 +161,8 @@ rclone_aws_s3_mocking:
           -e "MINIO_ROOT_USER=minioadmin"
           -e "MINIO_ROOT_PASSWORD=minioadmin"
   script:
-    - apt install
+    - apt-get update
+    - apt-get install
         rclone
         rsync
         apksigner
