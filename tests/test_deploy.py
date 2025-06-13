@@ -18,6 +18,7 @@ import fdroidserver.deploy
 from .shared_test_code import TmpCwd, mkdtemp, VerboseFalseOptions
 
 basedir = Path(__file__).parent
+FILES = basedir
 
 
 class DeployTest(unittest.TestCase):
@@ -208,7 +209,7 @@ class DeployTest(unittest.TestCase):
         os.chdir(self.testdir)
         repo = Path('repo')
         repo.mkdir(parents=True, exist_ok=True)
-        shutil.copy('SpeedoMeterApp.main_1.apk', repo)
+        shutil.copy(FILES/'SpeedoMeterApp.main_1.apk', repo)
         repo_section = str(repo)
 
         # write out config for test use
