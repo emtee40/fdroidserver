@@ -155,8 +155,6 @@ rclone_aws_s3_mocking:
   services:
     - name: quay.io/minio/minio:latest
       alias: service-minio
-      command:
-        - server /data
   script:
     - apt-get update
     - apt-get install
