@@ -152,8 +152,8 @@ debian_testing:
 rclone_aws_s3_mocking:
   image: okaeri/debian-dind:20.10.12-bullseye
   <<: *apt-template
-  services:
-    - docker:dind
+  # services:
+  #  - docker:dind
   before_script:
     - apt update
     - docker run -d
