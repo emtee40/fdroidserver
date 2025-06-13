@@ -150,43 +150,30 @@ debian_testing:
 
 # Test to see how rclone works with Minio
 rclone_aws_s3_mocking:
-  image: docker:latest
+  image: debian:bookworm-slim
+  <<: *apt-template
   services:
     - docker:dind
   before_script:
+    - apt update
     - docker run -d
       --name minio
       -p 9000:9000 -p 9001:9001
       -e "MINIO_ROOT_USER=minioadmin"
       -e "MINIO_ROOT_PASSWORD=minioadmin"
       quay.io/minio/minio server /data
-    - echo "http://dl-cdn.alpinelinux.org/alpine/v3.12/community" >> /etc/apk/repositories
-    - apk update
-    - apk upgrade
-    - apk add --no-cache curl rclone aws-cli rsync wget unzip
+    - apt install
+        rclone
+        rsync
+        apksigner
+        awscli
+        git
+        python3-clint
     - aws configure set aws_access_key_id minioadmin
     - aws configure set aws_secret_access_key minioadmin
     - aws configure set default.region us-east-1
     - aws --endpoint-url http://docker:9000 s3 mb s3://test-bucket
   script:
-    - apk add --no-cache openjdk17
-    - wget https://dl.google.com/android/repository/commandlinetools-linux-9477386_latest.zip -O /tmp/cmdline-tools.zip
-    - mkdir -p /opt/android-sdk/cmdline-tools
-    - unzip /tmp/cmdline-tools.zip -d /opt/android-sdk/cmdline-tools
-    - mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest
-    - export ANDROID_SDK_ROOT=/opt/android-sdk
-    - export PATH=$PATH:$ANDROID_SDK_ROOT/cmdline-tools/latest/bin
-    - yes | sdkmanager --licenses
-    - sdkmanager "build-tools;34.0.0"  # Or your preferred version
-    - apksigner --version
-    - apk add --no-cache python3 py3-pip
-    - apk add --no-cache git gcc musl-dev py3-pillow
-    - apk add --no-cache py3-defusedxml py3-yaml py3-clint
-    - apk add --no-cache py3-gitpython  py3-asn1crypto
-    - ls
-    - python3 --version
-    # - python3 -m venv fdroidserver-venv
-    # - source fdroidserver-venv/bin/activate
     - python3 -m unittest tests/test_deploy.py
   rules:
     - changes:
