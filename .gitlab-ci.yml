@@ -162,6 +162,7 @@ rclone_aws_s3_mocking:
       quay.io/minio/minio server /data
     - echo "http://dl-cdn.alpinelinux.org/alpine/v3.12/community" >> /etc/apk/repositories
     - apk update
+    - apk upgrade
     - apk add --no-cache curl rclone aws-cli
     - aws configure set aws_access_key_id minioadmin
     - aws configure set aws_secret_access_key minioadmin
