@@ -180,7 +180,7 @@ rclone_aws_s3_mocking:
     - apk add --no-cache python3 py3-pip
     - apk add --no-cache git gcc musl-dev
     - apk add --no-cache py3-defusedxml
-    - apk add --no-cache py3-gitpython
+    - apk add --no-cache py3-gitpython  py3-asn1crypto
     - ls
     - python3 --version
     # - python3 -m venv fdroidserver-venv
