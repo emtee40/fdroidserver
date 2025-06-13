@@ -163,7 +163,7 @@ rclone_aws_s3_mocking:
     - echo "http://dl-cdn.alpinelinux.org/alpine/v3.12/community" >> /etc/apk/repositories
     - apk update
     - apk upgrade
-    - apk add --no-cache curl rclone aws-cli
+    - apk add --no-cache curl rclone aws-cli rsync
     - aws configure set aws_access_key_id minioadmin
     - aws configure set aws_secret_access_key minioadmin
     - aws configure set default.region us-east-1
