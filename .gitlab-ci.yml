@@ -163,7 +163,23 @@ rclone_aws_s3_mocking:
   services:
     - name: quay.io/minio/minio:latest
       alias: service-minio
-      command: ['-p', '9000:9000', '-p', '9001:9001', '-e', 'MINIO_ROOT_USER=minioadmin', '-e', 'MINIO_ROOT_PASSWORD=minioadmin', 'server', '/data']
+      entrypoint: ["sh", "-c"]
+      command:
+        - |
+          minio server /data
+  variables:
+    MINIO_ROOT_USER: minioadmin
+    MINIO_ROOT_PASSWORD: minioadmin
+  before_script:
+  # ensure minio is up before executing tests
+    - apt-get update && apt-get install -y curl
+    - |
+      echo "Waiting for MinIO to be ready..."
+      until curl -s http://service-minio:9000/minio/health/live; do
+        echo "Still waiting for MinIO..."
+        sleep 2
+      done
+    - echo "MinIO is up!"
   script:
     - apt-get update
     - apt-get install
