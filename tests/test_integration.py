@@ -19,9 +19,6 @@ except ModuleNotFoundError:
     from androguard.core.apk import get_apkid
 from testcontainers.minio import MinioContainer
 
-import fdroidserver
-import fdroidserver.common
-import fdroidserver.deploy
 from fdroidserver._yaml import yaml, yaml_dumper
 from .shared_test_code import mkdir_testfiles, VerboseFalseOptions
 
@@ -38,6 +35,7 @@ except KeyError:
     WORKSPACE = basedir.parent
 
 from fdroidserver import common
+from fdroidserver import deploy
 
 conf = {"sdk_path": os.getenv("ANDROID_HOME", "")}
 common.find_apksigner(conf)
@@ -1594,17 +1592,17 @@ class IntegrationTest(unittest.TestCase):
             rclone_config_path = Path('rclone_config_path')
             rclone_config_path.mkdir(parents=True, exist_ok=True)
             rclone_file = rclone_config_path / 'rclone-minio.conf'
-            with open(rclone_file, "w") as configfile:
+            with open(rclone_file, "w", encoding="utf-8") as configfile:
                 rclone_config.write(configfile)
 
             # set up config for run
-            fdroidserver.deploy.config['awsbucket'] = "test-bucket"
-            fdroidserver.deploy.config['rclone_config'] = "test-minio-config"
-            fdroidserver.deploy.config['path_to_custom_rclone_config'] = str(rclone_file)
-            fdroidserver.common.options = VerboseFalseOptions
+            deploy.config['awsbucket'] = "test-bucket"
+            deploy.config['rclone_config'] = "test-minio-config"
+            deploy.config['path_to_custom_rclone_config'] = str(rclone_file)
+            common.options = VerboseFalseOptions
 
             # call function
-            fdroidserver.deploy.update_remote_storage_with_rclone(
+            deploy.update_remote_storage_with_rclone(
                 repo_section, is_index_only=False
             )
 
@@ -1649,17 +1647,17 @@ class IntegrationTest(unittest.TestCase):
             rclone_config_path = Path('rclone_config_path')
             rclone_config_path.mkdir(parents=True, exist_ok=True)
             rclone_file = rclone_config_path / 'rclone-minio.conf'
-            with open(rclone_file, "w") as configfile:
+            with open(rclone_file, "w", encoding="utf-8") as configfile:
                 rclone_config.write(configfile)
 
             # set up config for run
-            fdroidserver.deploy.config['awsbucket'] = "test-bucket"
-            fdroidserver.deploy.config['rclone_config'] = "test-minio-config"
-            fdroidserver.deploy.config['path_to_custom_rclone_config'] = str(rclone_file)
-            fdroidserver.common.options = VerboseFalseOptions
+            deploy.config['awsbucket'] = "test-bucket"
+            deploy.config['rclone_config'] = "test-minio-config"
+            deploy.config['path_to_custom_rclone_config'] = str(rclone_file)
+            common.options = VerboseFalseOptions
 
             # call function
-            fdroidserver.deploy.update_remote_storage_with_rclone(
+            deploy.update_remote_storage_with_rclone(
                 repo_section, is_index_only=True
             )
 
