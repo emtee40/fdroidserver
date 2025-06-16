@@ -1,3 +1,4 @@
+import configparser
 import itertools
 import os
 import platform
@@ -16,9 +17,13 @@ try:
     from androguard.core.bytecodes.apk import get_apkid  # androguard <4
 except ModuleNotFoundError:
     from androguard.core.apk import get_apkid
+from testcontainers.minio import MinioContainer
 
+import fdroidserver
+import fdroidserver.common
+import fdroidserver.deploy
 from fdroidserver._yaml import yaml, yaml_dumper
-from .shared_test_code import mkdir_testfiles
+from .shared_test_code import mkdir_testfiles, VerboseFalseOptions
 
 # TODO: port generic tests that use index.xml to index-v2 (test that
 #       explicitly test index-v0 should still use index.xml)
@@ -63,6 +68,8 @@ class IntegrationTest(unittest.TestCase):
         self.testdir = mkdir_testfiles(WORKSPACE, self)
         self.tmp_repo_root = self.testdir / "fdroid"
         self.tmp_repo_root.mkdir(parents=True)
+        fdroidserver.deploy.config = {}
+        fdroidserver.deploy.USER_RCLONE_CONF = False
         os.chdir(self.tmp_repo_root)
 
     def tearDown(self):
@@ -1555,3 +1562,109 @@ class IntegrationTest(unittest.TestCase):
             self.fdroid_cmd + ["checkupdates", "--allow-dirty", "--auto", "-v"]
         )
         self.assertIn("CurrentVersionCode: 1", Path("metadata/fake.yml").read_text())
+
+    @unittest.skipUnless(shutil.which('docker'), '/usr/bin/docker')
+    def test_update_remote_storage_with_rclone_and_minio(self):
+        with MinioContainer(image="quay.io/minio/minio:latest") as minio:
+            # Set up minio bukcet
+            client = minio.get_client()
+            client.make_bucket('test-bucket')
+            host_ip = minio.get_config()['endpoint']
+
+            # Set up Repo dir
+            os.chdir(self.testdir)
+            repo = Path('repo')
+            repo.mkdir(parents=True, exist_ok=True)
+            shutil.copy(FILES / 'SpeedoMeterApp.main_1.apk', repo)
+            shutil.copy(FILES / 'index-v2.json', repo)
+            repo_section = str(repo)
+
+            # write out config for test use
+            rclone_config = configparser.ConfigParser()
+            rclone_config.add_section("test-minio-config")
+            rclone_config.set("test-minio-config", "type", "s3")
+            rclone_config.set("test-minio-config", "provider", "Minio")
+            rclone_config.set("test-minio-config", "endpoint", "http://" + host_ip)
+            rclone_config.set("test-minio-config", "acl", "public-read")
+            rclone_config.set("test-minio-config", "env_auth", "true")
+            rclone_config.set("test-minio-config", "region", "us-east-1")
+            rclone_config.set("test-minio-config", "access_key_id", "minioadmin")
+            rclone_config.set("test-minio-config", "secret_access_key", "minioadmin")
+
+            rclone_config_path = Path('rclone_config_path')
+            rclone_config_path.mkdir(parents=True, exist_ok=True)
+            rclone_file = rclone_config_path / 'rclone-minio.conf'
+            with open(rclone_file, "w") as configfile:
+                rclone_config.write(configfile)
+
+            # set up config for run
+            fdroidserver.deploy.config['awsbucket'] = "test-bucket"
+            fdroidserver.deploy.config['rclone_config'] = "test-minio-config"
+            fdroidserver.deploy.config['path_to_custom_rclone_config'] = str(rclone_file)
+            fdroidserver.common.options = VerboseFalseOptions
+
+            # call function
+            fdroidserver.deploy.update_remote_storage_with_rclone(
+                repo_section, is_index_only=False
+            )
+
+            # check if apk and index file are available
+            bucket_content = client.list_objects('test-bucket', recursive=True)
+            files_in_bucket = {obj.object_name for obj in bucket_content}
+        self.assertEqual(files_in_bucket,
+                        {
+                            'fdroid/repo/SpeedoMeterApp.main_1.apk',
+                           'fdroid/repo/index-v2.json'
+                        }
+)
+
+    @unittest.skipUnless(shutil.which('docker'), '/usr/bin/docker')
+    def test_update_remote_storage_with_rclone_and_minio_in_index_only_mode(self):
+        with MinioContainer(image="quay.io/minio/minio:latest") as minio:
+            # Set up minio bukcet
+            client = minio.get_client()
+            client.make_bucket('test-bucket')
+            host_ip = minio.get_config()['endpoint']
+
+            # Set up Repo dir
+            os.chdir(self.testdir)
+            repo = Path('repo')
+            repo.mkdir(parents=True, exist_ok=True)
+            shutil.copy(FILES / 'SpeedoMeterApp.main_1.apk', repo)
+            shutil.copy(FILES / 'index-v2.json', repo)
+            repo_section = str(repo)
+
+            # write out config for test use
+            rclone_config = configparser.ConfigParser()
+            rclone_config.add_section("test-minio-config")
+            rclone_config.set("test-minio-config", "type", "s3")
+            rclone_config.set("test-minio-config", "provider", "Minio")
+            rclone_config.set("test-minio-config", "endpoint", "http://" + host_ip)
+            rclone_config.set("test-minio-config", "acl", "public-read")
+            rclone_config.set("test-minio-config", "env_auth", "true")
+            rclone_config.set("test-minio-config", "region", "us-east-1")
+            rclone_config.set("test-minio-config", "access_key_id", "minioadmin")
+            rclone_config.set("test-minio-config", "secret_access_key", "minioadmin")
+
+            rclone_config_path = Path('rclone_config_path')
+            rclone_config_path.mkdir(parents=True, exist_ok=True)
+            rclone_file = rclone_config_path / 'rclone-minio.conf'
+            with open(rclone_file, "w") as configfile:
+                rclone_config.write(configfile)
+
+            # set up config for run
+            fdroidserver.deploy.config['awsbucket'] = "test-bucket"
+            fdroidserver.deploy.config['rclone_config'] = "test-minio-config"
+            fdroidserver.deploy.config['path_to_custom_rclone_config'] = str(rclone_file)
+            fdroidserver.common.options = VerboseFalseOptions
+
+            # call function
+            fdroidserver.deploy.update_remote_storage_with_rclone(
+                repo_section, is_index_only=True
+            )
+
+            # check if apk and index file are available
+            bucket_content = client.list_objects('test-bucket', recursive=True)
+            files_in_bucket = {obj.object_name for obj in bucket_content}
+        self.assertEqual(files_in_bucket, {'fdroid/repo/index-v2.json'}
+)
