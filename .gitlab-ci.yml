@@ -183,6 +183,7 @@ deploy_to_s3_with_rclone:
         - fdroidserver/deploy.py
         - tests/test_deploy.py
         - tests/test_integration.py
+        - .gitlab-ci.yml
 
 
 # Test using latest LTS set up with the PPA, including Recommends.
