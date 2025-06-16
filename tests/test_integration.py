@@ -1612,7 +1612,6 @@ class IntegrationTest(unittest.TestCase):
             {'fdroid/repo/SpeedoMeterApp.main_1.apk', 'fdroid/repo/index-v2.json'},
         )
 
-    @unittest.skipUnless(shutil.which('docker'), '/usr/bin/docker')
     def test_update_remote_storage_with_rclone_and_minio_in_index_only_mode(self):
         with MinioContainer(image="quay.io/minio/minio:latest") as minio:
             # Set up minio bukcet
