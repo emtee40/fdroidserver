@@ -157,7 +157,7 @@ debian_testing:
 
 
 # Test to see how rclone works with S3
-deploy_to_s3_with_rclone:
+test_deploy_to_s3_with_rclone:
   image: debian:bookworm-slim
   <<: *apt-template
   services:
@@ -171,22 +171,10 @@ deploy_to_s3_with_rclone:
     # ensure minio is up before executing tests
     - apt-get update
     - apt-get install -y
-        curl
         rclone
-        rsync
-        apksigner
-        git
-        python3-clint
-        python3-git
-        python3-defusedxml
-        python3-asn1crypto
-        python3-yaml
-        python3-ruamel.yaml
-        python3-pil
         python3-venv
     - python3 -m venv test-venv
     - . test-venv/bin/activate
-    - pip install androguard==3.3.5
     - pip install testcontainers[minio]
     - pip install $(pwd)
   script:
