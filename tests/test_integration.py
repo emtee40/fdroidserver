@@ -1609,7 +1609,7 @@ class IntegrationTest(unittest.TestCase):
             files_in_bucket = {obj.object_name for obj in bucket_content}
         self.assertEqual(
             files_in_bucket,
-            {'fdroid/repo/SpeedoMeterApp.main_1.apk', 'fdroid/repo/index-v2.json'}
+            {'fdroid/repo/SpeedoMeterApp.main_1.apk', 'fdroid/repo/index-v2.json'},
         )
 
     @unittest.skipUnless(shutil.which('docker'), '/usr/bin/docker')
