@@ -180,6 +180,7 @@ deploy_to_s3_with_rclone:
     - . test-venv/bin/activate
     - pip install androguard==3.3.5
     - pip install testcontainers[minio]
+    - pip install $(pwd)
   script:
     - python3 -m unittest tests.test_integration.IntegrationTest.test_update_remote_storage_with_rclone_and_minio
     - python3 -m unittest tests.test_integration.IntegrationTest.test_update_remote_storage_with_rclone_and_minio_in_index_only_mode
