@@ -1561,7 +1561,6 @@ class IntegrationTest(unittest.TestCase):
         )
         self.assertIn("CurrentVersionCode: 1", Path("metadata/fake.yml").read_text())
 
-    @unittest.skipUnless(shutil.which('docker'), '/usr/bin/docker')
     def test_update_remote_storage_with_rclone_and_minio(self):
         with MinioContainer(image="quay.io/minio/minio:latest") as minio:
             # Set up minio bukcet
