@@ -181,8 +181,8 @@ deploy_to_s3_with_rclone:
         python3-defusedxml
         python3-asn1crypto
         python3-yaml
+        python3-ruamel.yaml
   script:
-    - ls
     - python3 -m unittest tests/test_deploy.py
     - python3 -m unittest tests/test_integration.py
 
