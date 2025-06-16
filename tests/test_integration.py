@@ -1664,6 +1664,5 @@ class IntegrationTest(unittest.TestCase):
             # check if apk and index file are available
             bucket_content = client.list_objects('test-bucket', recursive=True)
             files_in_bucket = {obj.object_name for obj in bucket_content}
-        self.assertEqual(files_in_bucket, {'fdroid/repo/index-v2.json'}
-)
-  
+        self.assertEqual(files_in_bucket, {'fdroid/repo/index-v2.json'})
+        
