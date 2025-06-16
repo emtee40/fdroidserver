@@ -171,10 +171,14 @@ test_deploy_to_s3_with_rclone:
     # ensure minio is up before executing tests
     - apt-get update
     - apt-get install -y
+        curl
         rclone
+        apksigner
+        git
         python3-venv
     - python3 -m venv test-venv
     - . test-venv/bin/activate
+    - pip install androguard==3.3.5
     - pip install testcontainers[minio]
     - pip install $(pwd)
   script:
