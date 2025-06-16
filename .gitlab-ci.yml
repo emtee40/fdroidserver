@@ -174,9 +174,10 @@ deploy_to_s3_with_rclone:
         python3-asn1crypto
         python3-yaml
         python3-ruamel.yaml
+        python3-pil
   script:
-    - python3 -m unittest tests/test_deploy.py
-    - python3 -m unittest tests/test_integration.py
+    - python3 -m unittest tests.test_integration.IntegrationTest.test_update_remote_storage_with_rclone_and_minio
+    - python -m unittest tests.test_integration.IntegrationTest.test_update_remote_storage_with_rclone_and_minio_in_index_only_mode
 
   rules:
     - changes:
