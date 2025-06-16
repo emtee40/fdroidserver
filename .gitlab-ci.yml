@@ -156,20 +156,17 @@ debian_testing:
     - ./run-tests
 
 
-# Test to see how rclone works with Minio
-rclone_aws_s3_mocking:
+# Test to see how rclone works with S3
+deploy_to_s3_with_rclone:
   image: debian:bookworm-slim
   <<: *apt-template
   services:
-    - name: quay.io/minio/minio:latest
-      alias: service-minio
-      entrypoint: ["sh", "-c"]
-      command:
-        - |
-          minio server /data
+    - name: docker:dind
+      command: ["--tls=false"]
   variables:
-    MINIO_ROOT_USER: minioadmin
-    MINIO_ROOT_PASSWORD: minioadmin
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_DRIVER: overlay2
+    DOCKER_TLS_CERTDIR: ""
   before_script:
     # ensure minio is up before executing tests
     - apt-get update
@@ -185,24 +182,15 @@ rclone_aws_s3_mocking:
         python3-defusedxml
         python3-asn1crypto
         python3-yaml
-    - |
-      echo "Waiting for MinIO to be ready..."
-      until curl -s http://service-minio:9000/minio/health/live; do
-        echo "Still waiting for MinIO..."
-        sleep 2
-      done
-    - echo "MinIO is up!"
   script:
-    - aws configure set aws_access_key_id minioadmin
-    - aws configure set aws_secret_access_key minioadmin
-    - aws configure set default.region us-east-1
-    - aws --endpoint-url http://service-minio:9000 s3 mb s3://test-bucket
-    - echo "$CI_COMMIT_REF_NAME"
-    - python3 -m unittest tests/test_deploy.py
+    - python3 -m unittest tests/test_integration.IntegrationTest.test_update_remote_storage_with_rclone_and_minio
+    - python3 -m unittest tests/test_integration.IntegrationTest.test_update_remote_storage_with_rclone_and_minio_in_index_only_mode
+
   rules:
     - changes:
         - fdroidserver/deploy.py
         - tests/test_deploy.py
+        - tests/test_integration.py
 
 
 # Test using latest LTS set up with the PPA, including Recommends.
