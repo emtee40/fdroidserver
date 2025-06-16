@@ -167,7 +167,6 @@ deploy_to_s3_with_rclone:
         rclone
         rsync
         apksigner
-        awscli
         git
         python3-clint
         python3-git
@@ -175,6 +174,7 @@ deploy_to_s3_with_rclone:
         python3-asn1crypto
         python3-yaml
   script:
+    - ls
     - python3 -m unittest tests/test_integration.IntegrationTest.test_update_remote_storage_with_rclone_and_minio
     - python3 -m unittest tests/test_integration.IntegrationTest.test_update_remote_storage_with_rclone_and_minio_in_index_only_mode
 
