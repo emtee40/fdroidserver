@@ -122,7 +122,7 @@ setup(
             'pycountry',
             'python-magic',
         ],
-        'test': ['pyjks', 'html5print'],
+        'test': ['pyjks', 'html5print', 'testcontainers[minio]'],
         'docs': [
             'sphinx',
             'numpydoc',
