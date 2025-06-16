@@ -1602,18 +1602,15 @@ class IntegrationTest(unittest.TestCase):
             common.options = VerboseFalseOptions
 
             # call function
-            deploy.update_remote_storage_with_rclone(
-                repo_section, is_index_only=False
-            )
+            deploy.update_remote_storage_with_rclone(repo_section)
 
             # check if apk and index file are available
             bucket_content = client.list_objects('test-bucket', recursive=True)
             files_in_bucket = {obj.object_name for obj in bucket_content}
-        self.assertEqual(files_in_bucket,
-                         {
-                             'fdroid/repo/SpeedoMeterApp.main_1.apk',
-                             'fdroid/repo/index-v2.json'
-                             })
+        self.assertEqual(
+            files_in_bucket,
+            {'fdroid/repo/SpeedoMeterApp.main_1.apk', 'fdroid/repo/index-v2.json'}
+        )
 
     @unittest.skipUnless(shutil.which('docker'), '/usr/bin/docker')
     def test_update_remote_storage_with_rclone_and_minio_in_index_only_mode(self):
@@ -1656,9 +1653,7 @@ class IntegrationTest(unittest.TestCase):
             common.options = VerboseFalseOptions
 
             # call function
-            deploy.update_remote_storage_with_rclone(
-                repo_section, is_index_only=True
-            )
+            deploy.update_remote_storage_with_rclone(repo_section, is_index_only=True)
 
             # check if apk and index file are available
             bucket_content = client.list_objects('test-bucket', recursive=True)
