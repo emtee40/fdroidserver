@@ -175,8 +175,8 @@ deploy_to_s3_with_rclone:
         python3-yaml
   script:
     - ls
-    - python3 -m unittest tests/test_integration.IntegrationTest.test_update_remote_storage_with_rclone_and_minio
-    - python3 -m unittest tests/test_integration.IntegrationTest.test_update_remote_storage_with_rclone_and_minio_in_index_only_mode
+    - python3 -m unittest tests/test_deploy.py
+    - python3 -m unittest tests/test_integration.py
 
   rules:
     - changes:
