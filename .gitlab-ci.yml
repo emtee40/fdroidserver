@@ -454,7 +454,8 @@ fedora_latest:
                      python3-pycountry
                      rsync
                      which
-    - $pip install sdkmanager
+                     rclone
+    - $pip install sdkmanager, testcontainers[minio]
     - ./setup.py sdist
     - useradd -m -c "test account" --password "fakepassword"  testuser
     - su testuser --login --command "cd `pwd`; $pip install --user dist/fdroidserver-*.tar.gz"
