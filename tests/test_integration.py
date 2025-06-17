@@ -5,6 +5,7 @@ import platform
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import threading
@@ -40,6 +41,10 @@ from fdroidserver import deploy
 conf = {"sdk_path": os.getenv("ANDROID_HOME", "")}
 common.find_apksigner(conf)
 USE_APKSIGNER = "apksigner" in conf
+
+
+def docker_socket_exists(path="/var/run/docker.sock"):
+    return os.path.exists(path) and stat.S_ISSOCK(os.stat(path).st_mode)
 
 
 @unittest.skipIf(sys.byteorder == 'big', 'androguard is not ported to big-endian')
@@ -1561,6 +1566,7 @@ class IntegrationTest(unittest.TestCase):
         )
         self.assertIn("CurrentVersionCode: 1", Path("metadata/fake.yml").read_text())
 
+    @unittest.skipUnless(docker_socket_exists(), "Docker is not available")
     def test_update_remote_storage_with_rclone_and_minio(self):
         with MinioContainer(image="quay.io/minio/minio:latest") as minio:
             # Set up minio bukcet
@@ -1611,6 +1617,7 @@ class IntegrationTest(unittest.TestCase):
             {'fdroid/repo/SpeedoMeterApp.main_1.apk', 'fdroid/repo/index-v2.json'},
         )
 
+    @unittest.skipUnless(docker_socket_exists(), "Docker is not available")
     def test_update_remote_storage_with_rclone_and_minio_in_index_only_mode(self):
         with MinioContainer(image="quay.io/minio/minio:latest") as minio:
             # Set up minio bukcet
