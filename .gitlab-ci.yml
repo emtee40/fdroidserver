@@ -49,7 +49,8 @@ buildserver run-tests:
         python3-venv
     - python3 -m venv test-venv
     - . test-venv/bin/activate
-    - pip install testcontainers[minio]
+    - $pip install testcontainers[minio]
+    - $pip install GitPython
     - ./tests/run-tests
     # make sure that translations do not cause stacktraces
     - cd $CI_PROJECT_DIR/locale
