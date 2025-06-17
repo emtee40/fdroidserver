@@ -46,6 +46,8 @@ buildserver run-tests:
         python3-pycountry
         python3-git
         git
+        python3-defusedxml
+        python3-asn1crypto
         python3-venv
     - python3 -m venv test-venv
     - . test-venv/bin/activate
