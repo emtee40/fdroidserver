@@ -18,7 +18,6 @@ try:
     from androguard.core.bytecodes.apk import get_apkid  # androguard <4
 except ModuleNotFoundError:
     from androguard.core.apk import get_apkid
-from testcontainers.minio import MinioContainer
 
 from fdroidserver._yaml import yaml, yaml_dumper
 from .shared_test_code import mkdir_testfiles, VerboseFalseOptions
@@ -1568,6 +1567,10 @@ class IntegrationTest(unittest.TestCase):
 
     @unittest.skipUnless(docker_socket_exists(), "Docker is not available")
     def test_update_remote_storage_with_rclone_and_minio(self):
+        try:
+            from testcontainers.minio import MinioContainer
+        except ImportError:
+            self.skipTest('Requires testcontainers.minio to run')
         with MinioContainer(image="quay.io/minio/minio:latest") as minio:
             # Set up minio bukcet
             client = minio.get_client()
@@ -1619,6 +1622,10 @@ class IntegrationTest(unittest.TestCase):
 
     @unittest.skipUnless(docker_socket_exists(), "Docker is not available")
     def test_update_remote_storage_with_rclone_and_minio_in_index_only_mode(self):
+        try:
+            from testcontainers.minio import MinioContainer
+        except ImportError:
+            self.skipTest('Requires testcontainers.minio to run')
         with MinioContainer(image="quay.io/minio/minio:latest") as minio:
             # Set up minio bukcet
             client = minio.get_client()
