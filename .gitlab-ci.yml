@@ -33,26 +33,11 @@ variables:
 # * gnupg-agent for the full signing setup
 # * python3-clint for fancy progress bars for users
 # * python3-pycountry for linting config/mirrors.yml
-# * pip install testcontainers[minio] for S3 integration tests
 buildserver run-tests:
   image: registry.gitlab.com/fdroid/fdroidserver:buildserver
   script:
     - apt-get update
-    - apt-get install
-        gnupg-agent
-        python3-babel
-        python3-biplist
-        python3-clint
-        python3-pycountry
-        python3-git
-        git
-        python3-defusedxml
-        python3-asn1crypto
-        python3-venv
-    - python3 -m venv test-venv
-    - . test-venv/bin/activate
-    - $pip install testcontainers[minio]
-    - $pip install GitPython
+    - apt-get install gnupg-agent python3-babel python3-biplist python3-clint python3-pycountry
     - ./tests/run-tests
     # make sure that translations do not cause stacktraces
     - cd $CI_PROJECT_DIR/locale
@@ -171,6 +156,36 @@ debian_testing:
     - ./run-tests
 
 
+# Test using latest LTS set up with the PPA, including Recommends.
+ubuntu_lts_ppa:
+  image: ubuntu:latest
+  <<: *apt-template
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master" && $CI_PROJECT_PATH == "fdroid/fdroidserver"
+  script:
+    - export ANDROID_HOME=/usr/lib/android-sdk
+    - apt-get install gnupg
+    - while ! apt-key adv --keyserver keyserver.ubuntu.com --recv-key 9AAC253193B65D4DF1D0A13EEC4632C79C5E0151; do sleep 15; done
+    - export RELEASE=$(sed -n 's,^Suites\x3a \([a-z]*\).*,\1,p' /etc/apt/sources.list.d/*.sources | head -1)
+    - echo "deb http://ppa.launchpad.net/fdroid/fdroidserver/ubuntu $RELEASE main" >> /etc/apt/sources.list
+    - apt-get update
+    - apt-get dist-upgrade
+    - apt-get install --install-recommends
+        dexdump
+        fdroidserver
+        git
+        python3-biplist
+        python3-pycountry
+        python3-setuptools
+        sdkmanager
+
+    # Test things work with a default branch other than 'master'
+    - git config --global init.defaultBranch thisisnotmasterormain
+
+    - cd tests
+    - ./run-tests
+
+
 # Test to see how rclone works with S3
 test_deploy_to_s3_with_rclone:
   image: debian:bookworm-slim
@@ -207,36 +222,6 @@ test_deploy_to_s3_with_rclone:
         - fdroidserver/deploy.py
         - tests/test_deploy.py
         - tests/test_integration.py
-
-
-# Test using latest LTS set up with the PPA, including Recommends.
-ubuntu_lts_ppa:
-  image: ubuntu:latest
-  <<: *apt-template
-  rules:
-    - if: $CI_COMMIT_BRANCH == "master" && $CI_PROJECT_PATH == "fdroid/fdroidserver"
-  script:
-    - export ANDROID_HOME=/usr/lib/android-sdk
-    - apt-get install gnupg
-    - while ! apt-key adv --keyserver keyserver.ubuntu.com --recv-key 9AAC253193B65D4DF1D0A13EEC4632C79C5E0151; do sleep 15; done
-    - export RELEASE=$(sed -n 's,^Suites\x3a \([a-z]*\).*,\1,p' /etc/apt/sources.list.d/*.sources | head -1)
-    - echo "deb http://ppa.launchpad.net/fdroid/fdroidserver/ubuntu $RELEASE main" >> /etc/apt/sources.list
-    - apt-get update
-    - apt-get dist-upgrade
-    - apt-get install --install-recommends
-        dexdump
-        fdroidserver
-        git
-        python3-biplist
-        python3-pycountry
-        python3-setuptools
-        sdkmanager
-
-    # Test things work with a default branch other than 'master'
-    - git config --global init.defaultBranch thisisnotmasterormain
-
-    - cd tests
-    - ./run-tests
 
 
 # Test using Ubuntu/jammy LTS (supported til April, 2027) with depends
@@ -469,9 +454,7 @@ fedora_latest:
                      python3-pycountry
                      rsync
                      which
-                     rclone
     - $pip install sdkmanager
-    - $pip install testcontainers[minio]
     - ./setup.py sdist
     - useradd -m -c "test account" --password "fakepassword"  testuser
     - su testuser --login --command "cd `pwd`; $pip install --user dist/fdroidserver-*.tar.gz"
