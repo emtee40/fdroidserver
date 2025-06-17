@@ -33,11 +33,14 @@ variables:
 # * gnupg-agent for the full signing setup
 # * python3-clint for fancy progress bars for users
 # * python3-pycountry for linting config/mirrors.yml
+# * pip install testcontainers[minio] for S3 integration tests
 buildserver run-tests:
   image: registry.gitlab.com/fdroid/fdroidserver:buildserver
   script:
     - apt-get update
-    - apt-get install gnupg-agent python3-babel python3-biplist python3-clint python3-pycountry
+    - apt-get install gnupg-agent python3-babel python3-biplist python3-clint python3-pycountry python3-venv
+    - python3 -m venv test-venv
+    - pip install testcontainers[minio]
     - ./tests/run-tests
     # make sure that translations do not cause stacktraces
     - cd $CI_PROJECT_DIR/locale
