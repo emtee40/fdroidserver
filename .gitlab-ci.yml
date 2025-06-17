@@ -45,6 +45,7 @@ buildserver run-tests:
         python3-clint
         python3-pycountry
         python3-git
+        git
         python3-venv
     - python3 -m venv test-venv
     - . test-venv/bin/activate
