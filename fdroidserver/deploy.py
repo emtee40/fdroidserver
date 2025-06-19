@@ -46,7 +46,6 @@ GIT_BRANCH = 'master'
 
 BINARY_TRANSPARENCY_DIR = 'binary_transparency'
 
-USER_RCLONE_CONF = None
 REMOTE_HOSTNAME_REGEX = re.compile(r'\W*\w+\W+(\w+).*')
 
 
@@ -127,15 +126,15 @@ def update_remote_storage_with_rclone(
     logging.debug(_('Using rclone to sync with: {url}').format(url=config['awsbucket']))
 
     if config.get('path_to_custom_rclone_config') is not None:
-        USER_RCLONE_CONF = config['path_to_custom_rclone_config']
-        if os.path.exists(USER_RCLONE_CONF):
+        user_rclone_conf = config['path_to_custom_rclone_config']
+        if os.path.exists(user_rclone_conf):
             logging.info("'path_to_custom_rclone_config' found in config.yml")
             logging.info(
                 _('Using "{path}" for syncing with remote storage.').format(
-                    path=USER_RCLONE_CONF
+                    path=user_rclone_conf
                 )
             )
-            configfilename = USER_RCLONE_CONF
+            configfilename = user_rclone_conf
         else:
             logging.info('Custom configuration not found.')
             logging.info(
@@ -145,7 +144,6 @@ def update_remote_storage_with_rclone(
             )
             configfilename = None
     else:
-        logging.warning("'path_to_custom_rclone_config' not found in config.yml")
         logging.info('Custom configuration not found.')
         logging.info(
             'Using default configuration at {}'.format(

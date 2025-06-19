@@ -71,7 +71,6 @@ class IntegrationTest(unittest.TestCase):
         self.tmp_repo_root = self.testdir / "fdroid"
         self.tmp_repo_root.mkdir(parents=True)
         deploy.config = {}
-        deploy.USER_RCLONE_CONF = False
         os.chdir(self.tmp_repo_root)
 
     def tearDown(self):

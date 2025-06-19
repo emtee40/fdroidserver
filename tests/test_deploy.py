@@ -29,7 +29,6 @@ class DeployTest(unittest.TestCase):
 
         fdroidserver.common.options = mock.Mock()
         fdroidserver.deploy.config = {}
-        fdroidserver.deploy.USER_RCLONE_CONF = False
 
     def tearDown(self):
         self._td.cleanup()
@@ -129,7 +128,6 @@ class DeployTest(unittest.TestCase):
         self.assertFalse(dest_apk.is_file())
         self.assertFalse(dest_index.is_file())
         repo_section = str(repo)
-        # fdroidserver.deploy.USER_RCLONE_CONF = str(rclone_file)
         fdroidserver.deploy.update_remote_storage_with_rclone(repo_section)
         self.assertTrue(dest_apk.is_file())
         self.assertTrue(dest_index.is_file())
@@ -172,7 +170,6 @@ class DeployTest(unittest.TestCase):
         self.assertFalse(dest_apk.is_file())
         self.assertFalse(dest_index.is_file())
         repo_section = str(repo)
-        # fdroidserver.deploy.USER_RCLONE_CONF = str(rclone_file)
         fdroidserver.deploy.update_remote_storage_with_rclone(
             repo_section, is_index_only=True
         )
