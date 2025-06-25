@@ -16,6 +16,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import configparser
 import sys
 import glob
 import json
@@ -156,39 +157,98 @@ def update_remote_storage_with_rclone(
 
     if not config.get('rclone_config') or not config.get('awsbucket'):
         raise FDroidException(
-            _('To use rclone, rclone_config and awsbucket must be set in config.yml!')
+            _('To use rclone, rclone_config or awsbucket must be set in config.yml!')
         )
+    
+    if config.get('rclone_config') is not None and config.get('awsbucket') is not None:
 
-    if is_index_only:
-        sources = _get_index_file_paths(repo_section)
-        sources = _remove_missing_files(sources)
-    else:
-        sources = [repo_section]
+        if is_index_only:
+            sources = _get_index_file_paths(repo_section)
+            sources = _remove_missing_files(sources)
+        else:
+            sources = [repo_section]
 
-    if isinstance(config['rclone_config'], str):
-        rclone_config = [config['rclone_config']]
-    else:
-        rclone_config = config['rclone_config']
+        if isinstance(config['rclone_config'], str):
+            rclone_config = [config['rclone_config']]
+        else:
+            rclone_config = config['rclone_config']
 
-    for source in sources:
-        for remote_config in rclone_config:
-            complete_remote_path = f'{remote_config}:{config["awsbucket"]}/{upload_dir}'
-            rclone_sync_command = ['rclone', 'sync', source, complete_remote_path]
+        for source in sources:
+            for remote_config in rclone_config:
+                complete_remote_path = f'{remote_config}:{config["awsbucket"]}/{upload_dir}'
+                rclone_sync_command = ['rclone', 'sync', source, complete_remote_path]
 
-            if verbose:
-                rclone_sync_command += ['--verbose']
-            elif quiet:
-                rclone_sync_command += ['--quiet']
+                if verbose:
+                    rclone_sync_command += ['--verbose']
+                elif quiet:
+                    rclone_sync_command += ['--quiet']
 
-            if configfilename:
-                rclone_sync_command += ['--config=' + configfilename]
+                if configfilename:
+                    rclone_sync_command += ['--config=' + configfilename]
 
-            logging.debug(
-                "rclone sync all files in " + source + ' to ' + complete_remote_path
-            )
+                logging.debug(
+                    "rclone sync all files in " + source + ' to ' + complete_remote_path
+                )
 
-            if subprocess.call(rclone_sync_command) != 0:
-                raise FDroidException()
+                if subprocess.call(rclone_sync_command) != 0:
+                    raise FDroidException()
+                
+    if config.get("awsbucket") is not None and config.get('rclone_config') is None:
+        # create custom config file called rclone_env.conf
+        # awsbucket: 'guardianproject'
+        # awsbucket_index_only: True
+        # awsaccesskeyid: {env: 'awsaccesskeyid'}
+        # awssecretkey: {env: 'awssecretkey'}
+        # check https://rclone.org/s3/#authentication
+        # https://gitlab.com/guardianproject/wind/fdroid-metadata/-/blob/master/config.yml
+        logging.info("'awsbucket' found in config.yml")
+        logging.info("'rclone_config' not found in config.yml")
+        logging.info("Using environmental varibales to create config file for rclone")
+        custom_config = config.get("awsbucket") + "-conf"
+        env_rclone_config = configparser.ConfigParser()
+        env_rclone_config.add_section(custom_config)
+        env_rclone_config.set(custom_config, "access_key_id", os.environ.get("awsaccesskeyid"))
+        env_rclone_config.set(custom_config, "secret_access_key", os.environ.get("awssecretkey"))
+        env_rclone_config.set(custom_config, "env_auth", "true")
+
+        with open("rclone.conf", "w","utf-8") as autoconfigfile:
+            env_rclone_config.write(autoconfigfile)
+        
+        if is_index_only:
+            sources = _get_index_file_paths(repo_section)
+            sources = _remove_missing_files(sources)
+        else:
+            sources = [repo_section]
+
+        
+        config['rclone-config'] = custom_config
+        if isinstance(config['rclone_config'], str):
+            rclone_config = [config['rclone_config']]
+        else:
+            rclone_config = config['rclone_config']
+
+        configfilename = "rclone.conf"
+        for source in sources:
+            for remote_config in rclone_config:
+                complete_remote_path = f'{remote_config}:{config["awsbucket"]}/{upload_dir}'
+                rclone_sync_command = ['rclone', 'sync', source, complete_remote_path]
+
+                if verbose:
+                    rclone_sync_command += ['--verbose']
+                elif quiet:
+                    rclone_sync_command += ['--quiet']
+
+                if configfilename:
+                    rclone_sync_command += ['--config=' + configfilename]
+
+                logging.debug(
+                    "rclone sync all files in " + source + ' to ' + complete_remote_path
+                )
+
+                if subprocess.call(rclone_sync_command) != 0:
+                    raise FDroidException()
+
+
 
 
 def update_serverwebroot(serverwebroot, repo_section):
