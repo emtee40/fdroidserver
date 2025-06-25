@@ -618,8 +618,10 @@ def upload_to_servergitmirror(
         # sadly index.add don't allow the --all parameter
         logging.debug(_('Adding all files to git mirror'))
         local_repo.git.add(all=True)
-        local_repo.index.commit(
-            "servergitmirrors: in git-mirror", author=_get_commit_author(local_repo)
+        local_repo.git.commit(
+            all=True,
+            message="servergitmirrors: in git-mirror",
+            author=_get_commit_author(local_repo),
         )
 
     # only deploy to GitLab Artifacts if too big for GitLab Pages
