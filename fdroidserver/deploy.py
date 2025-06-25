@@ -198,16 +198,51 @@ def update_remote_storage_with_rclone(
         # https://gitlab.com/guardianproject/wind/fdroid-metadata/-/blob/master/config.yml
         logging.info("'awsbucket' found in config.yml")
         logging.info("'rclone_config' not found in config.yml")
-        logging.info("Using environmental varibales to create config file for rclone")
-        custom_config = config.get("awsbucket") + "-conf"
+        logging.info("Using environmental variables to create config file for rclone to work with AWS S3 only")
+        logging.info("The variable to be checked for the Access Key ID is: AWS_ACCESS_KEY_ID")
+        logging.info("The variable to be checked for the Secret Access Key is: AWS_SECRET_ACCESS_KEY")
+        # logging.info("The variable to be checked for Session Token is AWS_SESSION_TOKEN which is optional")
+
+        try:
+            os.environ['awssecretkey']
+        except KeyError:
+            raise FDroidException(
+            _("'awssecretkey' must be set as an environmental varibales!")
+        )
+        else:
+            logging.info("Found 'awssecretkey' in  environment variables!")
+            secret_key = os.environ.get("awssecretkey")
+            logging.info("Setting 'awssecretkey' in  environment variables to AWS_SECRET_ACCESS_KEY!")
+            os.environ["AWS_SECRET_ACCESS_KEY"] = secret_key
+
+
+        try:
+            os.environ["awsaccesskeyid"]
+        except KeyError:
+            raise FDroidException(
+            _("'awsaccesskeyid'  must be set an environmental variable!")
+        )
+        else:
+            logging.info("Found 'awsaccesskeyid' in environmental varibales!")
+            access_key = os.environ.get("awsaccesskeyid")
+            logging.info("Setting 'awssecretkey' in  environment variables to AWS_SECRET_ACCESS_KEY!")
+            os.environ["AWS_ACCESS_KEY_ID"] = access_key
+
+        custom_config = config.get("awsbucket")
         env_rclone_config = configparser.ConfigParser()
         env_rclone_config.add_section(custom_config)
-        env_rclone_config.set(custom_config, "access_key_id", os.environ.get("awsaccesskeyid"))
-        env_rclone_config.set(custom_config, "secret_access_key", os.environ.get("awssecretkey"))
+        env_rclone_config.set(custom_config, "type", "s3")
+        env_rclone_config.set(custom_config, "provider", "Minio")
+        env_rclone_config.set(custom_config, "region", "us-east-1")
+        env_rclone_config.set(custom_config, "acl", "public-read")
+        env_rclone_config.set(custom_config, "endpoint", "http://127.0.0.1:9000")
         env_rclone_config.set(custom_config, "env_auth", "true")
+        env_rclone_config.set(custom_config, "access_key_id", os.environ["AWS_ACCESS_KEY_ID"])
+        env_rclone_config.set(custom_config, "secret_access_key", os.environ["AWS_SECRET_ACCESS_KEY"])
 
-        with open("rclone.conf", "w","utf-8") as autoconfigfile:
+        with open("rclone.conf", "w",encoding="utf-8") as autoconfigfile:
             env_rclone_config.write(autoconfigfile)
+        configfilename = "rclone.conf"
         
         if is_index_only:
             sources = _get_index_file_paths(repo_section)
@@ -216,13 +251,11 @@ def update_remote_storage_with_rclone(
             sources = [repo_section]
 
         
-        config['rclone-config'] = custom_config
-        if isinstance(config['rclone_config'], str):
-            rclone_config = [config['rclone_config']]
+        if isinstance(custom_config, str):
+            rclone_config = [custom_config]
         else:
-            rclone_config = config['rclone_config']
+            rclone_config = custom_config
 
-        configfilename = "rclone.conf"
         for source in sources:
             for remote_config in rclone_config:
                 complete_remote_path = f'{remote_config}:{config["awsbucket"]}/{upload_dir}'
