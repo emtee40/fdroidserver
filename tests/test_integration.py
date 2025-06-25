@@ -1580,8 +1580,8 @@ class IntegrationTest(unittest.TestCase):
             os.chdir(self.testdir)
             repo = Path('repo')
             repo.mkdir(parents=True, exist_ok=True)
-            shutil.copy(FILES / 'SpeedoMeterApp.main_1.apk', repo)
-            shutil.copy(FILES / 'index-v2.json', repo)
+            shutil.copy(basedir / 'SpeedoMeterApp.main_1.apk', repo)
+            shutil.copy(basedir / 'repo/index-v2.json', repo)
             repo_section = str(repo)
 
             # write out config for test use
@@ -1635,8 +1635,8 @@ class IntegrationTest(unittest.TestCase):
             os.chdir(self.testdir)
             repo = Path('repo')
             repo.mkdir(parents=True, exist_ok=True)
-            shutil.copy(FILES / 'SpeedoMeterApp.main_1.apk', repo)
-            shutil.copy(FILES / 'index-v2.json', repo)
+            shutil.copy(basedir / 'SpeedoMeterApp.main_1.apk', repo)
+            shutil.copy(basedir / 'repo/index-v2.json', repo)
             repo_section = str(repo)
 
             # write out config for test use
