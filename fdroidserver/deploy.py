@@ -154,11 +154,6 @@ def update_remote_storage_with_rclone(
         configfilename = None
 
     upload_dir = 'fdroid/' + repo_section
-
-    if not config.get('rclone_config') or not config.get('awsbucket'):
-        raise FDroidException(
-            _('To use rclone, rclone_config or awsbucket must be set in config.yml!')
-        )
     
     if config.get('rclone_config') is not None and config.get('awsbucket') is not None:
 
