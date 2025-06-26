@@ -212,8 +212,8 @@ def update_remote_storage_with_rclone(
 
         try:
             os.environ['awssecretkey']
-        except KeyError:
-            raise FDroidException(
+        except KeyError as exc:
+            raise FDroidException from exc(
                 _(
                     "'awssecretkey' with the secret_key must be set as an environmental variable!"
                 )
@@ -228,8 +228,8 @@ def update_remote_storage_with_rclone(
 
         try:
             os.environ["awsaccesskeyid"]
-        except KeyError:
-            raise FDroidException(
+        except KeyError as exc:
+            raise FDroidException from exc(
                 _(
                     "'awsaccesskeyid' with the access key must be set an environmental variable!"
                 )
