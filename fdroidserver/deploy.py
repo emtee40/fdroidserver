@@ -154,14 +154,14 @@ def update_remote_storage_with_rclone(
         configfilename = None
 
     upload_dir = 'fdroid/' + repo_section
+
+    if is_index_only:
+        sources = _get_index_file_paths(repo_section)
+        sources = _remove_missing_files(sources)
+    else:
+        sources = [repo_section]
     
     if config.get('rclone_config') is not None and config.get('awsbucket') is not None:
-
-        if is_index_only:
-            sources = _get_index_file_paths(repo_section)
-            sources = _remove_missing_files(sources)
-        else:
-            sources = [repo_section]
 
         if isinstance(config['rclone_config'], str):
             rclone_config = [config['rclone_config']]
@@ -190,7 +190,7 @@ def update_remote_storage_with_rclone(
                 
     if config.get("awsbucket") is not None and config.get('rclone_config') is None:
         # create custom config file called rclone_env.conf
-        # awsbucket: 'guardianproject'
+        # awsbucket: 'awsbucket'
         # awsbucket_index_only: True
         # awsaccesskeyid: {env: 'awsaccesskeyid'}
         # awssecretkey: {env: 'awssecretkey'}
@@ -199,15 +199,14 @@ def update_remote_storage_with_rclone(
         logging.info("'awsbucket' found in config.yml")
         logging.info("'rclone_config' not found in config.yml")
         logging.info("Using environmental variables to create config file for rclone to work with AWS S3 only")
-        logging.info("The variable to be checked for the Access Key ID is: AWS_ACCESS_KEY_ID")
-        logging.info("The variable to be checked for the Secret Access Key is: AWS_SECRET_ACCESS_KEY")
-        # logging.info("The variable to be checked for Session Token is AWS_SESSION_TOKEN which is optional")
+        logging.info("The variable to be checked for the Access Key ID is: {env: 'awsaccesskeyid'}")
+        logging.info("The variable to be checked for the Secret Access Key is: {env: 'awssecretkey'}")
 
         try:
             os.environ['awssecretkey']
         except KeyError:
             raise FDroidException(
-            _("'awssecretkey' must be set as an environmental varibales!")
+            _("'awssecretkey' with the secret_key must be set as an environmental variable!")
         )
         else:
             logging.info("Found 'awssecretkey' in  environment variables!")
@@ -215,12 +214,11 @@ def update_remote_storage_with_rclone(
             logging.info("Setting 'awssecretkey' in  environment variables to AWS_SECRET_ACCESS_KEY!")
             os.environ["AWS_SECRET_ACCESS_KEY"] = secret_key
 
-
         try:
             os.environ["awsaccesskeyid"]
         except KeyError:
             raise FDroidException(
-            _("'awsaccesskeyid'  must be set an environmental variable!")
+            _("'awsaccesskeyid' with the access key must be set an environmental variable!")
         )
         else:
             logging.info("Found 'awsaccesskeyid' in environmental varibales!")
@@ -232,25 +230,17 @@ def update_remote_storage_with_rclone(
         env_rclone_config = configparser.ConfigParser()
         env_rclone_config.add_section(custom_config)
         env_rclone_config.set(custom_config, "type", "s3")
-        env_rclone_config.set(custom_config, "provider", "Minio")
+        env_rclone_config.set(custom_config, "provider", "AWS")
         env_rclone_config.set(custom_config, "region", "us-east-1")
-        env_rclone_config.set(custom_config, "acl", "public-read")
-        env_rclone_config.set(custom_config, "endpoint", "http://127.0.0.1:9000")
         env_rclone_config.set(custom_config, "env_auth", "true")
-        env_rclone_config.set(custom_config, "access_key_id", os.environ["AWS_ACCESS_KEY_ID"])
-        env_rclone_config.set(custom_config, "secret_access_key", os.environ["AWS_SECRET_ACCESS_KEY"])
+        # keys are set since environmental vars are not picked after they are set
+        env_rclone_config.set(custom_config, "access_key_id", access_key)
+        env_rclone_config.set(custom_config, "secret_access_key", secret_key)
 
         with open("rclone.conf", "w",encoding="utf-8") as autoconfigfile:
             env_rclone_config.write(autoconfigfile)
         configfilename = "rclone.conf"
-        
-        if is_index_only:
-            sources = _get_index_file_paths(repo_section)
-            sources = _remove_missing_files(sources)
-        else:
-            sources = [repo_section]
-
-        
+                
         if isinstance(custom_config, str):
             rclone_config = [custom_config]
         else:
@@ -275,8 +265,11 @@ def update_remote_storage_with_rclone(
 
                 if subprocess.call(rclone_sync_command) != 0:
                     raise FDroidException()
-
-
+    
+    if config.get("awsbucket") is None and  config.get('rclone_config') is None:
+        raise FDroidException(
+            _('To use deploy repo, rclone_config or awsbucket must be set in config.yml!')
+        )
 
 
 def update_serverwebroot(serverwebroot, repo_section):
