@@ -162,7 +162,6 @@ def update_remote_storage_with_rclone(
         sources = [repo_section]
 
     if config.get('rclone_config') is not None and config.get('awsbucket') is not None:
-
         if isinstance(config['rclone_config'], str):
             rclone_config = [config['rclone_config']]
         else:
