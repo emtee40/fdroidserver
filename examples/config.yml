@@ -330,6 +330,17 @@
 #
 # awsbucket: myawsfdroid
 # rclone_config: [aws-sample-config, rclone-supported-service-config]
+#
+#
+#
+# In the event, you are deploying to AWS S3 specifically, you can use the
+# super simple AWS deployment method, where you have to set the AWS access key id
+# to AWS_ACCESS_KEY_ID and the aws secret key to an environmental variable as
+# AWS_SECRET_ACCESS_KEY.
+# Please remember to reboot or log out then log in for the environmental
+# variables to persist.
+#
+# The only entry needed in the config.yml file will be the awsbucket
 
 
 # If you want to force 'fdroid server' to use a non-standard serverwebroot.
