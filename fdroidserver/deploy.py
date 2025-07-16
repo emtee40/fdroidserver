@@ -203,43 +203,35 @@ def update_remote_storage_with_rclone(
             "Using environmental variables to create config file for rclone to work with AWS S3 only"
         )
         logging.info(
-            "The variable to be checked for the Access Key ID is: {env: 'awsaccesskeyid'}"
+            "The variable to be checked for the Access Key ID is: AWS_ACCESS_KEY_ID"
         )
         logging.info(
-            "The variable to be checked for the Secret Access Key is: {env: 'awssecretkey'}"
+            "The variable to be checked for the Secret Access Key is: AWS_SECRET_ACCESS_KEY"
         )
 
         try:
-            os.environ['awssecretkey']
+            os.environ["AWS_SECRET_ACCESS_KEY"]
         except KeyError as exc:
             raise FDroidException from exc(
                 _(
-                    "'awssecretkey' with the secret_key must be set as an environmental variable!"
+                    "'AWS_SECRET_ACCESS_KEY' with the secret_key must be set as an environmental variable!"
                 )
             )
         else:
-            logging.info("Found 'awssecretkey' in  environment variables!")
-            secret_key = os.environ.get("awssecretkey")
-            logging.info(
-                "Setting 'awssecretkey' in  environment variables to AWS_SECRET_ACCESS_KEY!"
-            )
-            os.environ["AWS_SECRET_ACCESS_KEY"] = secret_key
+            logging.info("Found 'AWS_SECRET_ACCESS_KEY' in  environment variables!")
+            secret_key = os.environ.get("AWS_SECRET_ACCESS_KEY")
 
         try:
-            os.environ["awsaccesskeyid"]
+            os.environ["AWS_ACCESS_KEY_ID"]
         except KeyError as exc:
             raise FDroidException from exc(
                 _(
-                    "'awsaccesskeyid' with the access key must be set an environmental variable!"
+                    "'AWS_ACCESS_KEY_ID' with the access key must be set as an environmental variable!"
                 )
             )
         else:
-            logging.info("Found 'awsaccesskeyid' in environmental varibales!")
-            access_key = os.environ.get("awsaccesskeyid")
-            logging.info(
-                "Setting 'awssecretkey' in  environment variables to AWS_SECRET_ACCESS_KEY!"
-            )
-            os.environ["AWS_ACCESS_KEY_ID"] = access_key
+            logging.info("Found 'AWS_ACCESS_KEY_ID' in environmental variables!")
+            access_key = os.environ.get('AWS_ACCESS_KEY_ID')
 
         custom_config = config.get("awsbucket")
         env_rclone_config = configparser.ConfigParser()
