@@ -96,9 +96,9 @@ def _remove_missing_files(files: List[str]) -> List[str]:
 
 
 def update_awsbucket(repo_section, is_index_only=False, verbose=False, quiet=False):
-    """Sync the directory `repo_section` (including subdirectories) to the AWS S3 "bucket".
+    """Sync the directory `repo_section` (including subdirectories) to AWS S3 US East.
 
-    The contents of that subdir of the bucket will first be deleted.
+    This is a shim function for public API compatibility.
 
     Requires AWS credentials set as environment variables:
     https://rclone.org/s3/#authentication
@@ -110,19 +110,18 @@ def update_awsbucket(repo_section, is_index_only=False, verbose=False, quiet=Fal
 def update_remote_storage_with_rclone(
     repo_section, is_index_only=False, verbose=False, quiet=False
 ):
-    """
-    Upload fdroid repo folder to remote storage using rclone sync.
+    """Sync the directory `repo_section` (including subdirectories) to configed cloud services.
 
     Rclone sync can send the files to any supported remote storage
-    service once without numerous polling.
-    If remote storage is s3 e.g aws s3, wasabi, filebase then path will be
-    bucket_name/fdroid/repo where bucket_name will be an s3 bucket
-    If remote storage is storage drive/sftp e.g google drive, rsync.net
-    the new path will be bucket_name/fdroid/repo where bucket_name
-    will be a folder
+    service once without numerous polling.  If remote storage is S3 e.g
+    AWS S3, Wasabi, Filebase, etc, then path will be
+    bucket_name/fdroid/repo where bucket_name will be an S3 bucket. If
+    remote storage is storage drive/sftp e.g google drive, rsync.net the
+    new path will be bucket_name/fdroid/repo where bucket_name will be a
+    folder
 
-    Better than the s3cmd command as it does the syncing in one go
-    Check https://rclone.org/docs/#config-config-file (optional config file)
+    See https://rclone.org/docs/#config-config-file
+
     """
     logging.debug(_('Using rclone to sync with: {url}').format(url=config['awsbucket']))
 
@@ -1141,7 +1140,9 @@ def main():
             update_servergitmirrors(config['servergitmirrors'], repo_section)
         if config.get('awsbucket'):
             index_only = config.get('awsbucket_index_only')
-            update_awsbucket(repo_section, index_only, options.verbose, options.quiet)
+            update_remote_storage_with_rclone(
+                repo_section, index_only, options.verbose, options.quiet
+            )
         if config.get('androidobservatory'):
             upload_to_android_observatory(repo_section)
         if config.get('virustotal_apikey'):
