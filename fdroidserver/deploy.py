@@ -40,7 +40,6 @@ from . import common
 from . import index
 from .exception import FDroidException
 
-config = None
 start_timestamp = time.gmtime()
 
 GIT_BRANCH = 'master'
@@ -103,6 +102,7 @@ def update_awsbucket(repo_section, is_index_only=False, verbose=False, quiet=Fal
 
     Requires AWS credentials set in config.yml: awsaccesskeyid, awssecretkey
     """
+    config = common.get_config()
     logging.debug(f'''Syncing "{repo_section}" to S3 bucket "{config['awsbucket']}"''')
     update_remote_storage_with_rclone(repo_section, is_index_only, verbose, quiet)
 
@@ -124,6 +124,7 @@ def update_remote_storage_with_rclone(
     Better than the s3cmd command as it does the syncing in one go
     Check https://rclone.org/docs/#config-config-file (optional config file)
     """
+    config = common.get_config()
     logging.debug(_('Using rclone to sync with: {url}').format(url=config['awsbucket']))
 
     if config.get('path_to_custom_rclone_config') is not None:
@@ -300,6 +301,7 @@ def update_serverwebroot(serverwebroot, repo_section):
     has a low resolution timestamp
 
     """
+    config = common.get_config()
     try:
         subprocess.run(['rsync', '--version'], capture_output=True, check=True)
     except Exception as e:
@@ -460,6 +462,7 @@ def update_servergitmirrors(servergitmirrors, repo_section):
     """
     from clint.textui import progress
 
+    config = common.get_config()
     if config.get('local_copy_dir') and not config.get('sync_from_local_copy_dir'):
         logging.debug(
             _('Offline machine, skipping git mirror generation until `fdroid deploy`')
@@ -1057,8 +1060,6 @@ def upload_to_github_releases_repo(repo_conf, release_infos, global_gh_token):
 
 
 def main():
-    global config
-
     parser = ArgumentParser()
     common.setup_global_opts(parser)
     parser.add_argument(
