@@ -16,9 +16,10 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import configparser
 import sys
+import configparser
 import glob
-import hashlib
 import json
 import os
 import re
@@ -40,16 +41,12 @@ from . import common
 from . import index
 from .exception import FDroidException
 
-config = None
 start_timestamp = time.gmtime()
 
 GIT_BRANCH = 'master'
 
 BINARY_TRANSPARENCY_DIR = 'binary_transparency'
 
-AUTO_S3CFG = '.fdroid-deploy-s3cfg'
-USER_S3CFG = 's3cfg'
-USER_RCLONE_CONF = None
 REMOTE_HOSTNAME_REGEX = re.compile(r'\W*\w+\W+(\w+).*')
 
 
@@ -106,143 +103,9 @@ def update_awsbucket(repo_section, is_index_only=False, verbose=False, quiet=Fal
 
     Requires AWS credentials set in config.yml: awsaccesskeyid, awssecretkey
     """
-    logging.debug(
-        f'''Syncing "{repo_section}" to Amazon S3 bucket "{config['awsbucket']}"'''
-    )
-
-    if common.set_command_in_config('s3cmd') and common.set_command_in_config('rclone'):
-        logging.info(
-            'Both rclone and s3cmd are installed. Checking config.yml for preference.'
-        )
-        if config['s3cmd'] is not True and config['rclone'] is not True:
-            logging.warning(
-                'No syncing tool set in config.yml!. Defaulting to using s3cmd'
-            )
-            update_awsbucket_s3cmd(repo_section, is_index_only)
-        if config['s3cmd'] is True and config['rclone'] is True:
-            logging.warning(
-                'Both syncing tools set in config.yml!. Defaulting to using s3cmd'
-            )
-            update_awsbucket_s3cmd(repo_section, is_index_only)
-        if config['s3cmd'] is True and config['rclone'] is not True:
-            update_awsbucket_s3cmd(repo_section, is_index_only)
-        if config['rclone'] is True and config['s3cmd'] is not True:
-            update_remote_storage_with_rclone(
-                repo_section, is_index_only, verbose, quiet
-            )
-
-    elif common.set_command_in_config('s3cmd'):
-        update_awsbucket_s3cmd(repo_section, is_index_only)
-    elif common.set_command_in_config('rclone'):
-        update_remote_storage_with_rclone(repo_section, is_index_only, verbose, quiet)
-    else:
-        update_awsbucket_libcloud(repo_section, is_index_only)
-
-
-def update_awsbucket_s3cmd(repo_section, is_index_only=False):
-    """Upload using the CLI tool s3cmd, which provides rsync-like sync.
-
-    The upload is done in multiple passes to reduce the chance of
-    interfering with an existing client-server interaction.  In the
-    first pass, only new files are uploaded.  In the second pass,
-    changed files are uploaded, overwriting what is on the server.  On
-    the third/last pass, the indexes are uploaded, and any removed
-    files are deleted from the server.  The last pass is the only pass
-    to use a full MD5 checksum of all files to detect changes.
-    """
-    logging.debug(_('Using s3cmd to sync with: {url}').format(url=config['awsbucket']))
-
-    if os.path.exists(USER_S3CFG):
-        logging.info(_('Using "{path}" for configuring s3cmd.').format(path=USER_S3CFG))
-        configfilename = USER_S3CFG
-    else:
-        fd = os.open(AUTO_S3CFG, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
-        logging.debug(
-            _('Creating "{path}" for configuring s3cmd.').format(path=AUTO_S3CFG)
-        )
-        os.write(fd, '[default]\n'.encode('utf-8'))
-        os.write(
-            fd, ('access_key = ' + config['awsaccesskeyid'] + '\n').encode('utf-8')
-        )
-        os.write(fd, ('secret_key = ' + config['awssecretkey'] + '\n').encode('utf-8'))
-        os.close(fd)
-        configfilename = AUTO_S3CFG
-
-    s3bucketurl = 's3://' + config['awsbucket']
-    s3cmd = [config['s3cmd'], '--config=' + configfilename]
-    if subprocess.call(s3cmd + ['info', s3bucketurl]) != 0:
-        logging.warning(_('Creating new S3 bucket: {url}').format(url=s3bucketurl))
-        if subprocess.call(s3cmd + ['mb', s3bucketurl]) != 0:
-            logging.error(
-                _('Failed to create S3 bucket: {url}').format(url=s3bucketurl)
-            )
-            raise FDroidException()
-
-    s3cmd_sync = s3cmd + ['sync', '--acl-public']
-    options = common.get_options()
-    if options and options.verbose:
-        s3cmd_sync += ['--verbose']
-    if options and options.quiet:
-        s3cmd_sync += ['--quiet']
-
-    s3url = s3bucketurl + '/fdroid/'
-
-    logging.debug(
-        _('s3cmd sync indexes {path} to {url} and delete').format(
-            path=repo_section, url=s3url
-        )
-    )
-
-    if is_index_only:
-        logging.debug(
-            _('s3cmd syncs indexes from {path} to {url} and deletes removed').format(
-                path=repo_section, url=s3url
-            )
-        )
-        sync_indexes_flags = []
-        sync_indexes_flags.extend(_get_index_includes(repo_section))
-        sync_indexes_flags.append('--delete-removed')
-        sync_indexes_flags.append('--delete-after')
-        if options.no_checksum:
-            sync_indexes_flags.append('--no-check-md5')
-        else:
-            sync_indexes_flags.append('--check-md5')
-        returncode = subprocess.call(
-            s3cmd_sync + sync_indexes_flags + [repo_section, s3url]
-        )
-        if returncode != 0:
-            raise FDroidException()
-    else:
-        logging.debug('s3cmd sync new files in ' + repo_section + ' to ' + s3url)
-        logging.debug(_('Running first pass with MD5 checking disabled'))
-        excludes = _get_index_excludes(repo_section)
-        returncode = subprocess.call(
-            s3cmd_sync
-            + excludes
-            + ['--no-check-md5', '--skip-existing', repo_section, s3url]
-        )
-        if returncode != 0:
-            raise FDroidException()
-        logging.debug('s3cmd sync all files in ' + repo_section + ' to ' + s3url)
-        returncode = subprocess.call(
-            s3cmd_sync + excludes + ['--no-check-md5', repo_section, s3url]
-        )
-        if returncode != 0:
-            raise FDroidException()
-
-        logging.debug(
-            _('s3cmd sync indexes {path} to {url} and delete').format(
-                path=repo_section, url=s3url
-            )
-        )
-        s3cmd_sync.append('--delete-removed')
-        s3cmd_sync.append('--delete-after')
-        if options.no_checksum:
-            s3cmd_sync.append('--no-check-md5')
-        else:
-            s3cmd_sync.append('--check-md5')
-        if subprocess.call(s3cmd_sync + [repo_section, s3url]) != 0:
-            raise FDroidException()
+    config = common.get_config()
+    logging.debug(f'''Syncing "{repo_section}" to S3 bucket "{config['awsbucket']}"''')
+    update_remote_storage_with_rclone(repo_section, is_index_only, verbose, quiet)
 
 
 def update_remote_storage_with_rclone(
@@ -259,21 +122,22 @@ def update_remote_storage_with_rclone(
     the new path will be bucket_name/fdroid/repo where bucket_name
     will be a folder
 
-    Better than the s3cmd command as it does the syncing in one command
+    Better than the s3cmd command as it does the syncing in one go
     Check https://rclone.org/docs/#config-config-file (optional config file)
     """
+    config = common.get_config()
     logging.debug(_('Using rclone to sync with: {url}').format(url=config['awsbucket']))
 
     if config.get('path_to_custom_rclone_config') is not None:
-        USER_RCLONE_CONF = config['path_to_custom_rclone_config']
-        if os.path.exists(USER_RCLONE_CONF):
+        user_rclone_conf = config['path_to_custom_rclone_config']
+        if os.path.exists(user_rclone_conf):
             logging.info("'path_to_custom_rclone_config' found in config.yml")
             logging.info(
                 _('Using "{path}" for syncing with remote storage.').format(
-                    path=USER_RCLONE_CONF
+                    path=user_rclone_conf
                 )
             )
-            configfilename = USER_RCLONE_CONF
+            configfilename = user_rclone_conf
         else:
             logging.info('Custom configuration not found.')
             logging.info(
@@ -283,7 +147,6 @@ def update_remote_storage_with_rclone(
             )
             configfilename = None
     else:
-        logging.warning("'path_to_custom_rclone_config' not found in config.yml")
         logging.info('Custom configuration not found.')
         logging.info(
             'Using default configuration at {}'.format(
@@ -294,160 +157,132 @@ def update_remote_storage_with_rclone(
 
     upload_dir = 'fdroid/' + repo_section
 
-    if not config.get('rclone_config') or not config.get('awsbucket'):
-        raise FDroidException(
-            _('To use rclone, rclone_config and awsbucket must be set in config.yml!')
-        )
-
     if is_index_only:
         sources = _get_index_file_paths(repo_section)
         sources = _remove_missing_files(sources)
     else:
         sources = [repo_section]
 
-    if isinstance(config['rclone_config'], str):
-        rclone_config = [config['rclone_config']]
-    else:
-        rclone_config = config['rclone_config']
+    if config.get('rclone_config') is not None and config.get('awsbucket') is not None:
+        if isinstance(config['rclone_config'], str):
+            rclone_config = [config['rclone_config']]
+        else:
+            rclone_config = config['rclone_config']
 
-    for source in sources:
-        for remote_config in rclone_config:
-            complete_remote_path = f'{remote_config}:{config["awsbucket"]}/{upload_dir}'
-            rclone_sync_command = ['rclone', 'sync', source, complete_remote_path]
+        for source in sources:
+            for remote_config in rclone_config:
+                complete_remote_path = (
+                    f'{remote_config}:{config["awsbucket"]}/{upload_dir}'
+                )
+                rclone_sync_command = ['rclone', 'sync', source, complete_remote_path]
 
-            if verbose:
-                rclone_sync_command += ['--verbose']
-            elif quiet:
-                rclone_sync_command += ['--quiet']
+                if verbose:
+                    rclone_sync_command += ['--verbose']
+                elif quiet:
+                    rclone_sync_command += ['--quiet']
 
-            if configfilename:
-                rclone_sync_command += ['--config=' + configfilename]
+                if configfilename:
+                    rclone_sync_command += ['--config=' + configfilename]
 
-            logging.debug(
-                "rclone sync all files in " + source + ' to ' + complete_remote_path
+                logging.debug(
+                    "rclone sync all files in " + source + ' to ' + complete_remote_path
+                )
+
+                if subprocess.call(rclone_sync_command) != 0:
+                    raise FDroidException()
+
+    if config.get("awsbucket") is not None and config.get('rclone_config') is None:
+        # create custom config file called rclone_env.conf
+        # awsbucket: 'awsbucket'
+        # awsbucket_index_only: True
+        # awsaccesskeyid: {env: 'awsaccesskeyid'}
+        # awssecretkey: {env: 'awssecretkey'}
+        # check https://rclone.org/s3/#authentication
+        # https://gitlab.com/guardianproject/wind/fdroid-metadata/-/blob/master/config.yml
+        logging.info("'awsbucket' found in config.yml")
+        logging.info("'rclone_config' not found in config.yml")
+        logging.info(
+            "Using environmental variables to create config file for rclone to work with AWS S3 only"
+        )
+        logging.info(
+            "The variable to be checked for the Access Key ID is: AWS_ACCESS_KEY_ID"
+        )
+        logging.info(
+            "The variable to be checked for the Secret Access Key is: AWS_SECRET_ACCESS_KEY"
+        )
+
+        try:
+            os.environ["AWS_SECRET_ACCESS_KEY"]
+        except KeyError as exc:
+            raise FDroidException from exc(
+                _(
+                    "'AWS_SECRET_ACCESS_KEY' with the secret_key must be set as an environmental variable!"
+                )
             )
+        else:
+            logging.info("Found 'AWS_SECRET_ACCESS_KEY' in  environment variables!")
+            secret_key = os.environ.get("AWS_SECRET_ACCESS_KEY")
 
-            if subprocess.call(rclone_sync_command) != 0:
-                raise FDroidException()
+        try:
+            os.environ["AWS_ACCESS_KEY_ID"]
+        except KeyError as exc:
+            raise FDroidException from exc(
+                _(
+                    "'AWS_ACCESS_KEY_ID' with the access key must be set as an environmental variable!"
+                )
+            )
+        else:
+            logging.info("Found 'AWS_ACCESS_KEY_ID' in environmental variables!")
+            access_key = os.environ.get('AWS_ACCESS_KEY_ID')
 
+        custom_config = config.get("awsbucket")
+        env_rclone_config = configparser.ConfigParser()
+        env_rclone_config.add_section(custom_config)
+        env_rclone_config.set(custom_config, "type", "s3")
+        env_rclone_config.set(custom_config, "provider", "AWS")
+        env_rclone_config.set(custom_config, "region", "us-east-1")
+        env_rclone_config.set(custom_config, "env_auth", "true")
+        # keys are set since environmental vars are not picked after they are set
+        env_rclone_config.set(custom_config, "access_key_id", access_key)
+        env_rclone_config.set(custom_config, "secret_access_key", secret_key)
 
-def update_awsbucket_libcloud(repo_section, is_index_only=False):
-    """No summary.
+        with open("rclone.conf", "w", encoding="utf-8") as autoconfigfile:
+            env_rclone_config.write(autoconfigfile)
+        configfilename = "rclone.conf"
 
-    Upload the contents of the directory `repo_section` (including
-    subdirectories) to the AWS S3 "bucket".
+        if isinstance(custom_config, str):
+            rclone_config = [custom_config]
+        else:
+            rclone_config = custom_config
 
-    The contents of that subdir of the
-    bucket will first be deleted.
+        for source in sources:
+            for remote_config in rclone_config:
+                complete_remote_path = (
+                    f'{remote_config}:{config["awsbucket"]}/{upload_dir}'
+                )
+                rclone_sync_command = ['rclone', 'sync', source, complete_remote_path]
 
-    Requires AWS credentials set in config.yml: awsaccesskeyid, awssecretkey
-    """
-    logging.debug(
-        _('using Apache libcloud to sync with {url}').format(url=config['awsbucket'])
-    )
+                if verbose:
+                    rclone_sync_command += ['--verbose']
+                elif quiet:
+                    rclone_sync_command += ['--quiet']
 
-    import libcloud.security
+                if configfilename:
+                    rclone_sync_command += ['--config=' + configfilename]
 
-    libcloud.security.VERIFY_SSL_CERT = True
-    from libcloud.storage.types import Provider, ContainerDoesNotExistError
-    from libcloud.storage.providers import get_driver
+                logging.debug(
+                    "rclone sync all files in " + source + ' to ' + complete_remote_path
+                )
 
-    if not config.get('awsaccesskeyid') or not config.get('awssecretkey'):
+                if subprocess.call(rclone_sync_command) != 0:
+                    raise FDroidException()
+
+    if config.get("awsbucket") is None and config.get('rclone_config') is None:
         raise FDroidException(
             _(
-                'To use awsbucket, awssecretkey and awsaccesskeyid must also be set in config.yml!'
+                'To use deploy repo, rclone_config or awsbucket must be set in config.yml!'
             )
         )
-    awsbucket = config['awsbucket']
-
-    if os.path.exists(USER_S3CFG):
-        raise FDroidException(
-            _('"{path}" exists but s3cmd is not installed!').format(path=USER_S3CFG)
-        )
-
-    cls = get_driver(Provider.S3)
-    driver = cls(config['awsaccesskeyid'], config['awssecretkey'])
-    try:
-        container = driver.get_container(container_name=awsbucket)
-    except ContainerDoesNotExistError:
-        container = driver.create_container(container_name=awsbucket)
-        logging.info(_('Created new container "{name}"').format(name=container.name))
-
-    upload_dir = 'fdroid/' + repo_section
-    objs = dict()
-    for obj in container.list_objects():
-        if obj.name.startswith(upload_dir + '/'):
-            objs[obj.name] = obj
-
-    if is_index_only:
-        index_files = [
-            f"{os.getcwd()}/{name}" for name in _get_index_file_paths(repo_section)
-        ]
-        files_to_upload = [
-            os.path.join(root, name)
-            for root, dirs, files in os.walk(os.path.join(os.getcwd(), repo_section))
-            for name in files
-        ]
-        files_to_upload = list(set(files_to_upload) & set(index_files))
-        files_to_upload = _remove_missing_files(files_to_upload)
-
-    else:
-        files_to_upload = [
-            os.path.join(root, name)
-            for root, dirs, files in os.walk(os.path.join(os.getcwd(), repo_section))
-            for name in files
-        ]
-
-    for file_to_upload in files_to_upload:
-        upload = False
-        object_name = 'fdroid/' + os.path.relpath(file_to_upload, os.getcwd())
-        if object_name not in objs:
-            upload = True
-        else:
-            obj = objs.pop(object_name)
-            if obj.size != os.path.getsize(file_to_upload):
-                upload = True
-            else:
-                # if the sizes match, then compare by MD5
-                md5 = hashlib.md5()  # nosec AWS uses MD5
-                with open(file_to_upload, 'rb') as f:
-                    while True:
-                        data = f.read(8192)
-                        if not data:
-                            break
-                        md5.update(data)
-                if obj.hash != md5.hexdigest():
-                    s3url = 's3://' + awsbucket + '/' + obj.name
-                    logging.info(' deleting ' + s3url)
-                    if not driver.delete_object(obj):
-                        logging.warning('Could not delete ' + s3url)
-                    upload = True
-
-        if upload:
-            logging.debug(' uploading "' + file_to_upload + '"...')
-            extra = {'acl': 'public-read'}
-            if file_to_upload.endswith('.sig'):
-                extra['content_type'] = 'application/pgp-signature'
-            elif file_to_upload.endswith('.asc'):
-                extra['content_type'] = 'application/pgp-signature'
-            path = os.path.relpath(file_to_upload)
-            logging.info(f' uploading {path} to s3://{awsbucket}/{object_name}')
-            with open(file_to_upload, 'rb') as iterator:
-                obj = driver.upload_object_via_stream(
-                    iterator=iterator,
-                    container=container,
-                    object_name=object_name,
-                    extra=extra,
-                )
-    # delete the remnants in the bucket, they do not exist locally
-    while objs:
-        object_name, obj = objs.popitem()
-        s3url = 's3://' + awsbucket + '/' + object_name
-        if object_name.startswith(upload_dir):
-            logging.warning(' deleting ' + s3url)
-            driver.delete_object(obj)
-        else:
-            logging.info(' skipping ' + s3url)
 
 
 def update_serverwebroot(serverwebroot, repo_section):
@@ -467,6 +302,7 @@ def update_serverwebroot(serverwebroot, repo_section):
     has a low resolution timestamp
 
     """
+    config = common.get_config()
     try:
         subprocess.run(['rsync', '--version'], capture_output=True, check=True)
     except Exception as e:
@@ -627,6 +463,7 @@ def update_servergitmirrors(servergitmirrors, repo_section):
     """
     from clint.textui import progress
 
+    config = common.get_config()
     if config.get('local_copy_dir') and not config.get('sync_from_local_copy_dir'):
         logging.debug(
             _('Offline machine, skipping git mirror generation until `fdroid deploy`')
@@ -726,6 +563,20 @@ def update_servergitmirrors(servergitmirrors, repo_section):
             progressbar.done()
 
 
+def _get_commit_author(git_repo):
+    """If the author is set locally, use it, otherwise use static info."""
+    ret = {'name': 'servergitmirrors', 'email': 'fdroid@deploy'}
+    with git_repo.config_reader() as cr:
+        for option in ('name', 'email'):
+            try:
+                value = cr.get_value('user', option)
+            except (configparser.NoSectionError, configparser.NoOptionError):
+                value = os.getenv(f'GITLAB_USER_{option.upper()}')
+            if value:
+                ret[option] = value
+    return git.Actor(ret['name'], ret['email'])
+
+
 def upload_to_servergitmirror(
     mirror_config: Dict[str, str],
     local_repo: Repo,
@@ -753,18 +604,25 @@ def upload_to_servergitmirror(
     logging.info('Mirroring to: ' + remote_url)
 
     if is_index_only:
+        logging.debug(_('Committing index files to git mirror'))
         files_to_upload = _get_index_file_paths(
             os.path.join(local_repo.working_tree_dir, 'fdroid', repo_section)
         )
         files_to_upload = _remove_missing_files(files_to_upload)
         local_repo.index.add(files_to_upload)
+        local_repo.index.commit(
+            "servergitmirrors: index-only in git-mirror",
+            author=_get_commit_author(local_repo),
+        )
     else:
         # sadly index.add don't allow the --all parameter
-        logging.debug('Adding all files to git mirror')
+        logging.debug(_('Adding all files to git mirror'))
         local_repo.git.add(all=True)
-
-    logging.debug('Committing files into git mirror')
-    local_repo.index.commit("fdroidserver git-mirror")
+        local_repo.git.commit(
+            all=True,
+            message="servergitmirrors: in git-mirror",
+            author=_get_commit_author(local_repo),
+        )
 
     # only deploy to GitLab Artifacts if too big for GitLab Pages
     if (
@@ -1224,8 +1082,6 @@ def upload_to_github_releases_repo(repo_conf, release_infos, global_gh_token):
 
 
 def main():
-    global config
-
     parser = ArgumentParser()
     common.setup_global_opts(parser)
     parser.add_argument(

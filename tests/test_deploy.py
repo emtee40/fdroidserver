@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import configparser
+import logging
 import os
 import shutil
 import tempfile
@@ -11,13 +12,21 @@ from unittest import mock
 import git
 
 import fdroidserver
+import fdroidserver.common
+import fdroidserver.deploy
 from .shared_test_code import TmpCwd, mkdtemp, VerboseFalseOptions
 
 basedir = Path(__file__).parent
+FILES = basedir
 
 
 class DeployTest(unittest.TestCase):
     '''fdroidserver/deploy.py'''
+
+    @classmethod
+    def setUpClass(cls):
+        # suppress "WARNING:root:unsafe permissions on 'config.yml' (should be 0600)!"
+        os.chmod(os.path.join(basedir, fdroidserver.common.CONFIG_FILE), 0o600)
 
     def setUp(self):
         os.chdir(basedir)
@@ -25,10 +34,10 @@ class DeployTest(unittest.TestCase):
         self.testdir = self._td.name
 
         fdroidserver.common.options = mock.Mock()
-        fdroidserver.deploy.config = {}
-        fdroidserver.deploy.USER_RCLONE_CONF = False
+        fdroidserver.common.get_config()
 
     def tearDown(self):
+        fdroidserver.common.config = None
         self._td.cleanup()
 
     def test_update_serverwebroots_bad_None(self):
@@ -58,7 +67,6 @@ class DeployTest(unittest.TestCase):
 
         # setup parameters for this test run
         fdroidserver.common.options.identity_file = None
-        fdroidserver.deploy.config['make_current_version_link'] = False
 
         dest_apk0 = url0 / fake_apk
         dest_apk1 = url1 / fake_apk
@@ -75,17 +83,17 @@ class DeployTest(unittest.TestCase):
         self.assertTrue(dest_apk1.is_file())
 
     def test_update_serverwebroots_url_does_not_end_with_fdroid(self):
-        with self.assertRaises(SystemExit):
+        with self.assertRaises(SystemExit), self.assertLogs(level=logging.ERROR):
             fdroidserver.deploy.update_serverwebroots([{'url': 'url'}], 'repo')
 
     def test_update_serverwebroots_bad_ssh_url(self):
-        with self.assertRaises(SystemExit):
+        with self.assertRaises(SystemExit), self.assertLogs(level=logging.ERROR):
             fdroidserver.deploy.update_serverwebroots(
                 [{'url': 'f@b.ar::/path/to/fdroid'}], 'repo'
             )
 
     def test_update_serverwebroots_unsupported_ssh_url(self):
-        with self.assertRaises(SystemExit):
+        with self.assertRaises(SystemExit), self.assertLogs(level=logging.ERROR):
             fdroidserver.deploy.update_serverwebroots([{'url': 'ssh://nope'}], 'repo')
 
     @unittest.skipUnless(shutil.which('rclone'), '/usr/bin/rclone')
@@ -113,10 +121,9 @@ class DeployTest(unittest.TestCase):
             rclone_config.write(configfile)
 
         # setup parameters for this test run
-        fdroidserver.deploy.config['awsbucket'] = 'test_bucket_folder'
-        fdroidserver.deploy.config['rclone'] = True
-        fdroidserver.deploy.config['rclone_config'] = 'test-local-config'
-        fdroidserver.deploy.config['path_to_custom_rclone_config'] = str(rclone_file)
+        fdroidserver.common.config['awsbucket'] = 'test_bucket_folder'
+        fdroidserver.common.config['rclone_config'] = 'test-local-config'
+        fdroidserver.common.config['path_to_custom_rclone_config'] = str(rclone_file)
         fdroidserver.common.options = VerboseFalseOptions
 
         # write out destination path
@@ -127,7 +134,6 @@ class DeployTest(unittest.TestCase):
         self.assertFalse(dest_apk.is_file())
         self.assertFalse(dest_index.is_file())
         repo_section = str(repo)
-        # fdroidserver.deploy.USER_RCLONE_CONF = str(rclone_file)
         fdroidserver.deploy.update_remote_storage_with_rclone(repo_section)
         self.assertTrue(dest_apk.is_file())
         self.assertTrue(dest_index.is_file())
@@ -157,10 +163,9 @@ class DeployTest(unittest.TestCase):
             rclone_config.write(configfile)
 
         # setup parameters for this test run
-        fdroidserver.deploy.config['awsbucket'] = 'test_bucket_folder'
-        fdroidserver.deploy.config['rclone'] = True
-        fdroidserver.deploy.config['rclone_config'] = 'test-local-config'
-        fdroidserver.deploy.config['path_to_custom_rclone_config'] = str(rclone_file)
+        fdroidserver.common.config['awsbucket'] = 'test_bucket_folder'
+        fdroidserver.common.config['rclone_config'] = 'test-local-config'
+        fdroidserver.common.config['path_to_custom_rclone_config'] = str(rclone_file)
         fdroidserver.common.options = VerboseFalseOptions
 
         # write out destination path
@@ -171,7 +176,6 @@ class DeployTest(unittest.TestCase):
         self.assertFalse(dest_apk.is_file())
         self.assertFalse(dest_index.is_file())
         repo_section = str(repo)
-        # fdroidserver.deploy.USER_RCLONE_CONF = str(rclone_file)
         fdroidserver.deploy.update_remote_storage_with_rclone(
             repo_section, is_index_only=True
         )
@@ -195,10 +199,10 @@ class DeployTest(unittest.TestCase):
 
         mock_call.side_effect = _mock_subprocess_call
 
-        fdroidserver.deploy.config = {
+        fdroidserver.common.config = {
             'awsbucket': 'test_bucket_folder',
-            'rclone': True,
             'rclone_config': 'test_local_config',
+            'path_to_custom_rclone_config': 'placeholder to suppress warning',
         }
         fdroidserver.deploy.update_remote_storage_with_rclone('repo')
         mock_call.assert_called_once()
@@ -221,7 +225,6 @@ class DeployTest(unittest.TestCase):
         fdroidserver.common.options = mock.Mock()
         fdroidserver.common.options.identity_file = None
         fdroidserver.common.options.identity_file = None
-        fdroidserver.deploy.config['make_current_version_link'] = False
 
         dest_apk = Path(url) / fake_apk
         dest_index = Path(url) / fake_index
@@ -248,7 +251,6 @@ class DeployTest(unittest.TestCase):
         # setup parameters for this test run
         fdroidserver.common.options = mock.Mock()
         fdroidserver.common.options.identity_file = None
-        fdroidserver.deploy.config['make_current_version_link'] = False
 
         dest_apk = Path(url) / fake_apk
         dest_index = Path(url) / fake_index
@@ -278,7 +280,7 @@ class DeployTest(unittest.TestCase):
         fdroidserver.common.options.verbose = False
         fdroidserver.common.options.quiet = True
         fdroidserver.common.options.index_only = False
-        fdroidserver.deploy.config = {'make_current_version_link': True}
+        fdroidserver.common.config['make_current_version_link'] = True
         url = "example.com:/var/www/fdroid"
         repo_section = 'repo'
 
@@ -386,7 +388,7 @@ class DeployTest(unittest.TestCase):
         fdroidserver.common.options.verbose = False
         fdroidserver.common.options.quiet = True
         fdroidserver.common.options.identity_file = None
-        fdroidserver.deploy.config['make_current_version_link'] = True
+        fdroidserver.common.config['make_current_version_link'] = True
         url = "example.com:/var/www/fdroid"
         repo_section = 'repo'
 
@@ -485,7 +487,7 @@ class DeployTest(unittest.TestCase):
         fdroidserver.common.options.quiet = False
         fdroidserver.common.options.identity_file = None
         fdroidserver.common.options.index_only = False
-        fdroidserver.deploy.config = {'identity_file': './id_rsa'}
+        fdroidserver.common.config = {'identity_file': './id_rsa'}
         url = "example.com:/var/www/fdroid"
         repo_section = 'archive'
 
@@ -505,7 +507,7 @@ class DeployTest(unittest.TestCase):
                         '--verbose',
                         '-e',
                         'ssh -oBatchMode=yes -oIdentitiesOnly=yes -i '
-                        + fdroidserver.deploy.config['identity_file'],
+                        + fdroidserver.common.config['identity_file'],
                         '--exclude',
                         'archive/altstore-index.json',
                         '--exclude',
@@ -551,7 +553,7 @@ class DeployTest(unittest.TestCase):
                         '--verbose',
                         '-e',
                         'ssh -oBatchMode=yes -oIdentitiesOnly=yes -i '
-                        + fdroidserver.deploy.config['identity_file'],
+                        + fdroidserver.common.config['identity_file'],
                         'archive',
                         url,
                     ],
@@ -572,8 +574,7 @@ class DeployTest(unittest.TestCase):
         fdroidserver.common.options.verbose = True
         fdroidserver.common.options.quiet = False
         fdroidserver.common.options.identity_file = None
-        fdroidserver.deploy.config['identity_file'] = './id_rsa'
-        fdroidserver.deploy.config['make_current_version_link'] = False
+        fdroidserver.common.config['identity_file'] = './id_rsa'
         url = "example.com:/var/www/fdroid"
         repo_section = 'archive'
 
@@ -593,7 +594,7 @@ class DeployTest(unittest.TestCase):
                         '--verbose',
                         '-e',
                         'ssh -oBatchMode=yes -oIdentitiesOnly=yes -i '
-                        + fdroidserver.deploy.config['identity_file'],
+                        + fdroidserver.common.config['identity_file'],
                         'archive/altstore-index.json',
                         'archive/altstore-index.json.asc',
                         'archive/entry.jar',
@@ -623,7 +624,7 @@ class DeployTest(unittest.TestCase):
                         '--verbose',
                         '-e',
                         'ssh -oBatchMode=yes -oIdentitiesOnly=yes -i '
-                        + fdroidserver.deploy.config['identity_file'],
+                        + fdroidserver.common.config['identity_file'],
                         "example.com:/var/www/fdroid/archive/",
                     ],
                 )
@@ -667,531 +668,156 @@ class DeployTest(unittest.TestCase):
                 name, fdroidserver.deploy.REMOTE_HOSTNAME_REGEX.sub(r'\1', remote_url)
             )
 
-    def test_update_awsbucket_s3cmd(self):
-        # setup parameters for this test run
-        fdroidserver.common.options = mock.Mock()
-        fdroidserver.common.options.no_checksum = True
-        fdroidserver.common.options.verbose = False
-        fdroidserver.common.options.quiet = True
+    @mock.patch.dict(os.environ, clear=True)
+    def test_get_commit_author_no_config(self):
+        """"""
+        os.environ['HOME'] = self.testdir
+        git_repo = git.Repo.init(self.testdir)
+        self.assertEqual(
+            git.Actor('servergitmirrors', 'fdroid@deploy'),
+            fdroidserver.deploy._get_commit_author(git_repo),
+        )
 
-        config = {}
-        fdroidserver.common.fill_config_defaults(config)
-        fdroidserver.deploy.config = config
-        fdroidserver.deploy.config["awsbucket"] = "bucket"
-        fdroidserver.deploy.config["awsaccesskeyid"] = "accesskeyid"
-        fdroidserver.deploy.config["awssecretkey"] = "secretkey"
-        fdroidserver.deploy.config["s3cmd"] = "s3cmd"
+    @mock.patch.dict(os.environ, clear=True)
+    def test_get_commit_author_repo_config(self):
+        """"""
+        os.environ['HOME'] = self.testdir
+        git_repo = git.Repo.init(self.testdir)
+        user_name = 'Foo Bar'
+        user_email = 'foo@bar.com'
+        with git_repo.config_writer() as cw:
+            cw.set_value('user', 'name', user_name)
+            cw.set_value('user', 'email', user_email)
+        self.assertEqual(
+            git.Actor(user_name, user_email),
+            fdroidserver.deploy._get_commit_author(git_repo),
+        )
 
-        repo_section = 'repo'
+    @mock.patch.dict(os.environ, clear=True)
+    def test_get_commit_author_repo_config_name_only(self):
+        """"""
+        os.environ['HOME'] = self.testdir
+        git_repo = git.Repo.init(self.testdir)
+        user_name = 'Foo Bar'
+        with git_repo.config_writer() as cw:
+            cw.set_value('user', 'name', user_name)
+        self.assertEqual(
+            git.Actor(user_name, 'fdroid@deploy'),
+            fdroidserver.deploy._get_commit_author(git_repo),
+        )
 
-        # setup function for asserting subprocess.call invocations
-        call_iteration = 0
+    @mock.patch.dict(os.environ, clear=True)
+    def test_get_commit_author_repo_config_email_only(self):
+        """"""
+        os.environ['HOME'] = self.testdir
+        git_repo = git.Repo.init(self.testdir)
+        user_email = 'foo@bar.com'
+        with git_repo.config_writer() as cw:
+            cw.set_value('user', 'email', user_email)
+        self.assertEqual(
+            git.Actor('servergitmirrors', user_email),
+            fdroidserver.deploy._get_commit_author(git_repo),
+        )
 
-        def update_awsbucket_s3cmd_call(cmd):
-            nonlocal call_iteration
-            if call_iteration == 0:
-                self.assertListEqual(
-                    cmd,
-                    [
-                        's3cmd',
-                        f"--config={fdroidserver.deploy.AUTO_S3CFG}",
-                        'info',
-                        f"s3://{fdroidserver.deploy.config['awsbucket']}",
-                    ],
-                )
-            elif call_iteration == 1:
-                self.assertListEqual(
-                    cmd,
-                    [
-                        's3cmd',
-                        f"--config={fdroidserver.deploy.AUTO_S3CFG}",
-                        'sync',
-                        '--acl-public',
-                        '--quiet',
-                        '--exclude',
-                        'repo/altstore-index.json',
-                        '--exclude',
-                        'repo/altstore-index.json.asc',
-                        '--exclude',
-                        'repo/entry.jar',
-                        '--exclude',
-                        'repo/entry.json',
-                        '--exclude',
-                        'repo/entry.json.asc',
-                        '--exclude',
-                        'repo/index-v1.jar',
-                        '--exclude',
-                        'repo/index-v1.json',
-                        '--exclude',
-                        'repo/index-v1.json.asc',
-                        '--exclude',
-                        'repo/index-v2.json',
-                        '--exclude',
-                        'repo/index-v2.json.asc',
-                        '--exclude',
-                        'repo/index.css',
-                        '--exclude',
-                        'repo/index.html',
-                        '--exclude',
-                        'repo/index.jar',
-                        '--exclude',
-                        'repo/index.png',
-                        '--exclude',
-                        'repo/index.xml',
-                        '--exclude',
-                        'repo/signer-index.jar',
-                        '--exclude',
-                        'repo/signer-index.json',
-                        '--exclude',
-                        'repo/signer-index.json.asc',
-                        '--no-check-md5',
-                        '--skip-existing',
-                        repo_section,
-                        f"s3://{fdroidserver.deploy.config['awsbucket']}/fdroid/",
-                    ],
-                )
-            elif call_iteration == 2:
-                self.assertListEqual(
-                    cmd,
-                    [
-                        's3cmd',
-                        f"--config={fdroidserver.deploy.AUTO_S3CFG}",
-                        'sync',
-                        '--acl-public',
-                        '--quiet',
-                        '--exclude',
-                        'repo/altstore-index.json',
-                        '--exclude',
-                        'repo/altstore-index.json.asc',
-                        '--exclude',
-                        'repo/entry.jar',
-                        '--exclude',
-                        'repo/entry.json',
-                        '--exclude',
-                        'repo/entry.json.asc',
-                        '--exclude',
-                        'repo/index-v1.jar',
-                        '--exclude',
-                        'repo/index-v1.json',
-                        '--exclude',
-                        'repo/index-v1.json.asc',
-                        '--exclude',
-                        'repo/index-v2.json',
-                        '--exclude',
-                        'repo/index-v2.json.asc',
-                        '--exclude',
-                        'repo/index.css',
-                        '--exclude',
-                        'repo/index.html',
-                        '--exclude',
-                        'repo/index.jar',
-                        '--exclude',
-                        'repo/index.png',
-                        '--exclude',
-                        'repo/index.xml',
-                        '--exclude',
-                        'repo/signer-index.jar',
-                        '--exclude',
-                        'repo/signer-index.json',
-                        '--exclude',
-                        'repo/signer-index.json.asc',
-                        '--no-check-md5',
-                        repo_section,
-                        f"s3://{fdroidserver.deploy.config['awsbucket']}/fdroid/",
-                    ],
-                )
-            elif call_iteration == 3:
-                self.assertListEqual(
-                    cmd,
-                    [
-                        's3cmd',
-                        f"--config={fdroidserver.deploy.AUTO_S3CFG}",
-                        'sync',
-                        '--acl-public',
-                        '--quiet',
-                        '--delete-removed',
-                        '--delete-after',
-                        '--no-check-md5',
-                        repo_section,
-                        f"s3://{fdroidserver.deploy.config['awsbucket']}/fdroid/",
-                    ],
-                )
-            else:
-                self.fail('unexpected subprocess.call invocation')
-            call_iteration += 1
-            return 0
 
-        with tempfile.TemporaryDirectory() as tmpdir, TmpCwd(tmpdir):
-            os.mkdir('repo')
-            os.symlink('repo/com.example.sym.apk', 'Sym.apk')
-            os.symlink('repo/com.example.sym.apk.asc', 'Sym.apk.asc')
-            os.symlink('repo/com.example.sym.apk.sig', 'Sym.apk.sig')
-            with mock.patch('subprocess.call', side_effect=update_awsbucket_s3cmd_call):
-                fdroidserver.deploy.update_awsbucket_s3cmd(repo_section)
-        self.assertEqual(call_iteration, 4, 'expected 4 invocations of subprocess.call')
-
-    def test_update_awsbucket_s3cmd_in_index_only_mode(self):
-        # setup parameters for this test run
-        fdroidserver.common.options = mock.Mock()
-        fdroidserver.common.options.no_checksum = True
-        fdroidserver.common.options.verbose = False
-        fdroidserver.common.options.quiet = True
-
-        config = {}
-        fdroidserver.common.fill_config_defaults(config)
-        fdroidserver.deploy.config = config
-        fdroidserver.deploy.config["awsbucket"] = "bucket"
-        fdroidserver.deploy.config["awsaccesskeyid"] = "accesskeyid"
-        fdroidserver.deploy.config["awssecretkey"] = "secretkey"
-        fdroidserver.deploy.config["s3cmd"] = "s3cmd"
-
-        repo_section = 'repo'
-
-        # setup function for asserting subprocess.call invocations
-        call_iteration = 0
-
-        def update_awsbucket_s3cmd_call(cmd):
-            nonlocal call_iteration
-            if call_iteration == 0:
-                self.assertListEqual(
-                    cmd,
-                    [
-                        's3cmd',
-                        f"--config={fdroidserver.deploy.AUTO_S3CFG}",
-                        'info',
-                        f"s3://{fdroidserver.deploy.config['awsbucket']}",
-                    ],
-                )
-            elif call_iteration == 1:
-                self.assertListEqual(
-                    cmd,
-                    [
-                        's3cmd',
-                        f"--config={fdroidserver.deploy.AUTO_S3CFG}",
-                        'sync',
-                        '--acl-public',
-                        '--quiet',
-                        '--include',
-                        'repo/altstore-index.json',
-                        '--include',
-                        'repo/altstore-index.json.asc',
-                        '--include',
-                        'repo/entry.jar',
-                        '--include',
-                        'repo/entry.json',
-                        '--include',
-                        'repo/entry.json.asc',
-                        '--include',
-                        'repo/index-v1.jar',
-                        '--include',
-                        'repo/index-v1.json',
-                        '--include',
-                        'repo/index-v1.json.asc',
-                        '--include',
-                        'repo/index-v2.json',
-                        '--include',
-                        'repo/index-v2.json.asc',
-                        '--include',
-                        'repo/index.css',
-                        '--include',
-                        'repo/index.html',
-                        '--include',
-                        'repo/index.jar',
-                        '--include',
-                        'repo/index.png',
-                        '--include',
-                        'repo/index.xml',
-                        '--include',
-                        'repo/signer-index.jar',
-                        '--include',
-                        'repo/signer-index.json',
-                        '--include',
-                        'repo/signer-index.json.asc',
-                        '--delete-removed',
-                        '--delete-after',
-                        '--no-check-md5',
-                        repo_section,
-                        f"s3://{fdroidserver.deploy.config['awsbucket']}/fdroid/",
-                    ],
-                )
-            else:
-                self.fail('unexpected subprocess.call invocation')
-            call_iteration += 1
-            return 0
-
-        with tempfile.TemporaryDirectory() as tmpdir, TmpCwd(tmpdir):
-            os.mkdir('repo')
-            os.symlink('repo/com.example.sym.apk', 'Sym.apk')
-            os.symlink('repo/com.example.sym.apk.asc', 'Sym.apk.asc')
-            os.symlink('repo/com.example.sym.apk.sig', 'Sym.apk.sig')
-            with mock.patch('subprocess.call', side_effect=update_awsbucket_s3cmd_call):
-                fdroidserver.deploy.update_awsbucket_s3cmd(
-                    repo_section, is_index_only=True
-                )
-        self.assertEqual(call_iteration, 2, 'expected 2 invocations of subprocess.call')
-
-    def test_update_awsbucket_libcloud(self):
-        from libcloud.storage.base import Container
+class TestServerGitMirrors(unittest.TestCase):
+    def setUp(self):
+        fdroidserver.deploy.USER_RCLONE_CONF = False
 
         # setup parameters for this test run
         fdroidserver.common.options = mock.Mock()
-        fdroidserver.common.options.no_checksum = True
+        fdroidserver.common.options.identity_file = None
+        fdroidserver.common.options.no_keep_git_mirror_archive = False
         fdroidserver.common.options.verbose = False
         fdroidserver.common.options.quiet = True
 
-        config = {}
-        fdroidserver.common.fill_config_defaults(config)
-        fdroidserver.deploy.config = config
-        fdroidserver.deploy.config["awsbucket"] = "bucket"
-        fdroidserver.deploy.config["awsaccesskeyid"] = "accesskeyid"
-        fdroidserver.deploy.config["awssecretkey"] = "secretkey"
-        fdroidserver.deploy.config["s3cmd"] = "s3cmd"
-
-        repo_section = 'repo'
-
+        self._td = mkdtemp()
+        self.testdir = self._td.name
         os.chdir(self.testdir)
-        repo = Path('repo')
-        repo.mkdir(parents=True)
-        fake_apk = repo / 'Sym.apk'
-        with fake_apk.open('w') as fp:
-            fp.write('not an APK, but has the right filename')
-        fake_index = repo / fdroidserver.common.INDEX_FILES[0]
-        with fake_index.open('w') as fp:
-            fp.write('not an index, but has the right filename')
 
-        with mock.patch(
-            'libcloud.storage.drivers.s3.S3StorageDriver'
-        ) as mock_driver_class:
-            mock_driver = mock_driver_class.return_value
-            mock_container = mock.MagicMock(spec=Container)
-            mock_container.list_objects.return_value = [
-                mock.MagicMock(name='Sym.apk'),
-                mock.MagicMock(name=fdroidserver.common.INDEX_FILES[0]),
-            ]
+        remote_repo = Path(self.testdir) / 'remote'
+        remote_repo.mkdir(parents=True)
+        self.remote_git_repo = git.Repo.init(
+            remote_repo, initial_branch=fdroidserver.deploy.GIT_BRANCH, bare=True
+        )
 
-            mock_driver.get_container.return_value = mock_container
-            mock_driver.upload_object_via_stream.return_value = None
+        fdroidserver.common.get_config()
+        fdroidserver.common.config["servergitmirrors"] = [{"url": str(remote_repo)}]
 
-            fdroidserver.deploy.update_awsbucket_libcloud(repo_section)
+        self.repo_section = 'repo'
+        repo = Path(self.repo_section)
+        repo.mkdir()
+        self.fake_apk = 'Sym.apk'
+        self.fake_files = fdroidserver.common.INDEX_FILES + [self.fake_apk]
+        for filename in self.fake_files:
+            fake_file = repo / filename
+            with fake_file.open('w') as fp:
+                fp.write('not a real one, but has the right filename')
 
-            mock_driver.get_container.assert_called_once_with(
-                container_name=fdroidserver.deploy.config["awsbucket"]
-            )
-            mock_container.list_objects.assert_called_once_with()
-            files_to_upload = [
-                'fdroid/repo/Sym.apk',
-                f"fdroid/repo/{fdroidserver.common.INDEX_FILES[0]}",
-            ]
-            calls = [
-                mock.call(
-                    iterator=mock.ANY,
-                    container=mock_container,
-                    object_name=file,
-                    extra={'acl': 'public-read'},
-                )
-                for file in files_to_upload
-            ]
-            mock_driver.upload_object_via_stream.assert_has_calls(calls, any_order=True)
-            self.assertEqual(mock_driver.upload_object_via_stream.call_count, 2)
-
-    def test_update_awsbucket_libcloud_in_index_only_mode(self):
-        from libcloud.storage.base import Container
-
-        # setup parameters for this test run
-        fdroidserver.common.options = mock.Mock()
-        fdroidserver.common.options.no_checksum = True
-        fdroidserver.common.options.verbose = False
-        fdroidserver.common.options.quiet = True
-
-        config = {}
-        fdroidserver.common.fill_config_defaults(config)
-        fdroidserver.deploy.config = config
-        fdroidserver.deploy.config["awsbucket"] = "bucket"
-        fdroidserver.deploy.config["awsaccesskeyid"] = "accesskeyid"
-        fdroidserver.deploy.config["awssecretkey"] = "secretkey"
-        fdroidserver.deploy.config["s3cmd"] = "s3cmd"
-
-        repo_section = 'repo'
-
-        os.chdir(self.testdir)
-        repo = Path('repo')
-        repo.mkdir(parents=True)
-        fake_apk = repo / 'Sym.apk'
-        with fake_apk.open('w') as fp:
-            fp.write('not an APK, but has the right filename')
-        fake_index = repo / fdroidserver.common.INDEX_FILES[0]
-        with fake_index.open('w') as fp:
-            fp.write('not an index, but has the right filename')
-
-        with mock.patch(
-            'libcloud.storage.drivers.s3.S3StorageDriver'
-        ) as mock_driver_class:
-            mock_driver = mock_driver_class.return_value
-            mock_container = mock.MagicMock(spec=Container)
-            mock_container.list_objects.return_value = [
-                mock.MagicMock(name='Sym.apk'),
-                mock.MagicMock(name=fdroidserver.common.INDEX_FILES[0]),
-            ]
-
-            mock_driver.get_container.return_value = mock_container
-            mock_driver.upload_object_via_stream.return_value = None
-
-            fdroidserver.deploy.update_awsbucket_libcloud(
-                repo_section, is_index_only=True
-            )
-
-            mock_driver.get_container.assert_called_once_with(
-                container_name=fdroidserver.deploy.config["awsbucket"]
-            )
-            mock_container.list_objects.assert_called_once_with()
-            files_to_upload = [f"fdroid/repo/{fdroidserver.common.INDEX_FILES[0]}"]
-            calls = [
-                mock.call(
-                    iterator=mock.ANY,
-                    container=mock_container,
-                    object_name=file,
-                    extra={'acl': 'public-read'},
-                )
-                for file in files_to_upload
-            ]
-            mock_driver.upload_object_via_stream.assert_has_calls(
-                calls,
-                any_order=False,
-            )
-            self.assertEqual(mock_driver.upload_object_via_stream.call_count, 1)
+    def tearDown(self):
+        fdroidserver.common.config = None
+        fdroidserver.common.options = None
+        self._td.cleanup()
 
     def test_update_servergitmirrors(self):
-        # setup parameters for this test run
-        fdroidserver.common.options = mock.Mock()
-        fdroidserver.common.options.identity_file = None
-        fdroidserver.common.options.no_keep_git_mirror_archive = False
-        fdroidserver.common.options.verbose = False
-        fdroidserver.common.options.quiet = True
-
-        config = {}
-        fdroidserver.common.fill_config_defaults(config)
-        fdroidserver.deploy.config = config
-
-        os.chdir(self.testdir)
-
-        repo_section = 'repo'
-        initial_branch = fdroidserver.deploy.GIT_BRANCH
-
-        remote_repo = Path(self.testdir) / 'remote'
-        remote_repo.mkdir(parents=True)
-        remote_git_repo = git.Repo.init(
-            remote_repo, initial_branch=initial_branch, bare=True
+        fdroidserver.deploy.update_servergitmirrors(
+            fdroidserver.common.config["servergitmirrors"], self.repo_section
         )
-        fdroidserver.deploy.config["servergitmirrors"] = [{"url": str(remote_repo)}]
 
-        os.chdir(self.testdir)
-        repo = Path('repo')
-        repo.mkdir(parents=True)
-        fake_apk = 'Sym.apk'
-        fake_files = fdroidserver.common.INDEX_FILES + [fake_apk]
-        for filename in fake_files:
-            fake_file = repo / filename
-            with fake_file.open('w') as fp:
-                fp.write('not a real one, but has the right filename')
+        verify_repo = self.remote_git_repo.clone(Path(self.testdir) / 'verify')
+        self.assertIsNotNone(verify_repo.working_tree_dir)
+        for filename in self.fake_files:
+            remote_file = f"fdroid/{self.repo_section}/{filename}"
+            self.assertTrue((Path(verify_repo.working_tree_dir) / remote_file).exists())
+
+    def test_update_servergitmirrors_with_existing_git_repo(self):
+        """Confirm it works with clones done manually or with nightly."""
+        fdroidserver.deploy.update_servergitmirrors(
+            fdroidserver.common.config["servergitmirrors"], self.repo_section
+        )
+
+        # now delete the local setup, clone the remote, and add a new APK
+        git_mirror = os.path.join(self.testdir, 'git-mirror')
+        shutil.rmtree(git_mirror)
+        self.remote_git_repo.clone(git_mirror)
+        new_fake_apk = 'Sym2.apk'
+        self.fake_files.append(new_fake_apk)
+        (Path(self.repo_section) / new_fake_apk).write_text('a new fake APK')
 
         fdroidserver.deploy.update_servergitmirrors(
-            fdroidserver.deploy.config["servergitmirrors"], repo_section
+            fdroidserver.common.config["servergitmirrors"], self.repo_section
         )
 
-        verify_repo = remote_git_repo.clone(
-            Path(self.testdir) / 'verify',
-        )
-
-        for filename in fake_files:
-            remote_file = f"fdroid/{repo_section}/{filename}"
-
-            self.assertIsNotNone(verify_repo.working_tree_dir)
-            if verify_repo.working_tree_dir is not None:
-                self.assertTrue(
-                    (Path(verify_repo.working_tree_dir) / remote_file).exists()
-                )
+        verify_repo = self.remote_git_repo.clone(Path(self.testdir) / 'verify')
+        self.assertIsNotNone(verify_repo.working_tree_dir)
+        for filename in self.fake_files:
+            remote_file = f"fdroid/{self.repo_section}/{filename}"
+            self.assertTrue((Path(verify_repo.working_tree_dir) / remote_file).exists())
 
     def test_update_servergitmirrors_in_index_only_mode(self):
-        # setup parameters for this test run
-        fdroidserver.common.options = mock.Mock()
-        fdroidserver.common.options.identity_file = None
-        fdroidserver.common.options.no_keep_git_mirror_archive = False
-        fdroidserver.common.options.verbose = False
-        fdroidserver.common.options.quiet = True
-
-        config = {}
-        fdroidserver.common.fill_config_defaults(config)
-        fdroidserver.deploy.config = config
-
-        os.chdir(self.testdir)
-
-        repo_section = 'repo'
-        initial_branch = fdroidserver.deploy.GIT_BRANCH
-
-        remote_repo = Path(self.testdir) / 'remote'
-        remote_repo.mkdir(parents=True)
-        remote_git_repo = git.Repo.init(
-            remote_repo, initial_branch=initial_branch, bare=True
-        )
-        fdroidserver.deploy.config["servergitmirrors"] = [
-            {"url": str(remote_repo), "index_only": True}
-        ]
-
-        os.chdir(self.testdir)
-        repo = Path('repo')
-        repo.mkdir(parents=True)
-        fake_apk = 'Sym.apk'
-        fake_files = fdroidserver.common.INDEX_FILES + [fake_apk]
-        for filename in fake_files:
-            fake_file = repo / filename
-            with fake_file.open('w') as fp:
-                fp.write('not a real one, but has the right filename')
+        fdroidserver.common.config["servergitmirrors"][0]["index_only"] = True
 
         fdroidserver.deploy.update_servergitmirrors(
-            fdroidserver.deploy.config["servergitmirrors"], repo_section
+            fdroidserver.common.config["servergitmirrors"], self.repo_section
         )
 
-        verify_repo = remote_git_repo.clone(
-            Path(self.testdir) / 'verify',
-        )
-
+        verify_repo = self.remote_git_repo.clone(Path(self.testdir) / 'verify')
+        self.assertIsNotNone(verify_repo.working_tree_dir)
         for filename in fdroidserver.common.INDEX_FILES:
-            remote_file = f"fdroid/{repo_section}/{filename}"
-
-            self.assertIsNotNone(verify_repo.working_tree_dir)
-            if verify_repo.working_tree_dir is not None:
-                self.assertTrue(
-                    (Path(verify_repo.working_tree_dir) / remote_file).exists()
-                )
+            remote_file = f"fdroid/{self.repo_section}/{filename}"
+            self.assertTrue((Path(verify_repo.working_tree_dir) / remote_file).exists())
 
         # Should not have the APK file
-        remote_file = f"fdroid/{repo_section}/{fake_apk}"
-        if verify_repo.working_tree_dir is not None:
-            self.assertFalse(
-                (Path(verify_repo.working_tree_dir) / remote_file).exists()
-            )
+        remote_file = f"fdroid/{self.repo_section}/{self.fake_apk}"
+        self.assertFalse((Path(verify_repo.working_tree_dir) / remote_file).exists())
 
     def test_upload_to_servergitmirror_in_index_only_mode(self):
-        # setup parameters for this test run
-        fdroidserver.common.options = mock.Mock()
-        fdroidserver.common.options.identity_file = None
-        fdroidserver.common.options.no_keep_git_mirror_archive = False
-        fdroidserver.common.options.verbose = False
-        fdroidserver.common.options.quiet = True
-        fdroidserver.common.options.identity_file = None
-
-        config = {}
-        fdroidserver.common.fill_config_defaults(config)
-        fdroidserver.deploy.config = config
+        shutil.rmtree('repo')  # the class-wide test files are not used here
 
         repo_section = 'repo'
-        initial_branch = fdroidserver.deploy.GIT_BRANCH
-
-        os.chdir(self.testdir)
-
         local_git_repo_path = Path(self.testdir) / 'local'
         local_git_repo = git.Repo.init(
-            local_git_repo_path, initial_branch=initial_branch
+            local_git_repo_path, initial_branch=fdroidserver.deploy.GIT_BRANCH
         )
 
         fdroid_dir = local_git_repo_path / 'fdroid'
@@ -1204,13 +830,7 @@ class DeployTest(unittest.TestCase):
             with fake_file.open('w') as fp:
                 fp.write('not a real one, but has the right filename')
 
-        # The remote repo must be a bare repo to allow being pushed to
-        remote_git_repo_dir = Path(self.testdir) / 'remote'
-        remote_git_repo = git.Repo.init(
-            remote_git_repo_dir, initial_branch=initial_branch, bare=True
-        )
-
-        mirror_config = {"url": str(remote_git_repo_dir), "index_only": True}
+        mirror_config = {"url": str(self.remote_git_repo.git_dir), "index_only": True}
         enabled_remotes = []
         ssh_cmd = 'ssh -oBatchMode=yes'
         fdroidserver.deploy.upload_to_servergitmirror(
@@ -1225,25 +845,15 @@ class DeployTest(unittest.TestCase):
             progress=git.RemoteProgress(),
         )
 
-        verify_repo = remote_git_repo.clone(
-            Path(self.testdir) / 'verify',
-        )
-
+        verify_repo = self.remote_git_repo.clone(Path(self.testdir) / 'verify')
+        self.assertIsNotNone(verify_repo.working_tree_dir)
         for filename in fdroidserver.common.INDEX_FILES:
             remote_file = f"fdroid/{repo_section}/{filename}"
-
-            self.assertIsNotNone(verify_repo.working_tree_dir)
-            if verify_repo.working_tree_dir is not None:
-                self.assertTrue(
-                    (Path(verify_repo.working_tree_dir) / remote_file).exists()
-                )
+            self.assertTrue((Path(verify_repo.working_tree_dir) / remote_file).exists())
 
         # Should not have the APK file
         remote_file = f"fdroid/{repo_section}/{fake_apk}"
-        if verify_repo.working_tree_dir is not None:
-            self.assertFalse(
-                (Path(verify_repo.working_tree_dir) / remote_file).exists()
-            )
+        self.assertFalse((Path(verify_repo.working_tree_dir) / remote_file).exists())
 
 
 class GitHubReleasesTest(unittest.TestCase):

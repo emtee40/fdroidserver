@@ -227,9 +227,7 @@ bool_keys = (
     'make_current_version_link',
     'nonstandardwebroot',
     'per_app_repos',
-    'rclone',
     'refresh_scanner',
-    's3cmd',
     'scan_binary',
     'sync_from_local_copy_dir',
 )
