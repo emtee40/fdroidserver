@@ -201,22 +201,22 @@ def update_remote_storage_with_rclone(
                 _(""""AWS_ACCESS_KEY_ID" must be set as an environmental variable!""")
             )
 
-        custom_config = config.get("awsbucket")
+        default_remote = "AWS-S3-US-East-1"
         env_rclone_config = configparser.ConfigParser()
-        env_rclone_config.add_section(custom_config)
-        env_rclone_config.set(custom_config, "type", "s3")
-        env_rclone_config.set(custom_config, "provider", "AWS")
-        env_rclone_config.set(custom_config, "region", "us-east-1")
-        env_rclone_config.set(custom_config, "env_auth", "true")
+        env_rclone_config.add_section(default_remote)
+        env_rclone_config.set(default_remote, "type", "s3")
+        env_rclone_config.set(default_remote, "provider", "AWS")
+        env_rclone_config.set(default_remote, "region", "us-east-1")
+        env_rclone_config.set(default_remote, "env_auth", "true")
 
         with open("rclone.conf", "w", encoding="utf-8") as autoconfigfile:
             env_rclone_config.write(autoconfigfile)
         configfilename = ".fdroid-deploy-rclone.conf"
 
-        if isinstance(custom_config, str):
-            rclone_config = [custom_config]
+        if isinstance(default_remote, str):
+            rclone_config = [default_remote]
         else:
-            rclone_config = custom_config
+            rclone_config = default_remote
 
         for source in sources:
             for remote_config in rclone_config:
