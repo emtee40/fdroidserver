@@ -115,20 +115,21 @@ class DeployTest(unittest.TestCase):
             rclone_config.write(configfile)
 
         # setup parameters for this test run
-        fdroidserver.deploy.config['awsbucket'] = 'test_bucket_folder'
+        awsbucket = 'test_bucket_folder'
+        fdroidserver.deploy.config['awsbucket'] = awsbucket
         fdroidserver.deploy.config['rclone_config'] = 'test-local-config'
         fdroidserver.deploy.config['path_to_custom_rclone_config'] = str(rclone_file)
         fdroidserver.common.options = VerboseFalseOptions
 
         # write out destination path
-        destination = Path('test_bucket_folder/fdroid')
+        destination = Path(f'{awsbucket}/fdroid')
         destination.mkdir(parents=True, exist_ok=True)
         dest_apk = Path(destination) / fake_apk
         dest_index = Path(destination) / fake_index
         self.assertFalse(dest_apk.is_file())
         self.assertFalse(dest_index.is_file())
         repo_section = str(repo)
-        fdroidserver.deploy.update_remote_storage_with_rclone(repo_section)
+        fdroidserver.deploy.update_remote_storage_with_rclone(repo_section, awsbucket)
         self.assertTrue(dest_apk.is_file())
         self.assertTrue(dest_index.is_file())
 
@@ -157,13 +158,14 @@ class DeployTest(unittest.TestCase):
             rclone_config.write(configfile)
 
         # setup parameters for this test run
-        fdroidserver.deploy.config['awsbucket'] = 'test_bucket_folder'
+        awsbucket = 'test_bucket_folder'
+        fdroidserver.deploy.config['awsbucket'] = awsbucket
         fdroidserver.deploy.config['rclone_config'] = 'test-local-config'
         fdroidserver.deploy.config['path_to_custom_rclone_config'] = str(rclone_file)
         fdroidserver.common.options = VerboseFalseOptions
 
         # write out destination path
-        destination = Path('test_bucket_folder/fdroid')
+        destination = Path(f'{awsbucket}/fdroid')
         destination.mkdir(parents=True, exist_ok=True)
         dest_apk = Path(destination) / fake_apk
         dest_index = Path(destination) / fake_index
@@ -171,7 +173,7 @@ class DeployTest(unittest.TestCase):
         self.assertFalse(dest_index.is_file())
         repo_section = str(repo)
         fdroidserver.deploy.update_remote_storage_with_rclone(
-            repo_section, is_index_only=True
+            repo_section, awsbucket, is_index_only=True
         )
         self.assertFalse(dest_apk.is_file())
         self.assertTrue(dest_index.is_file())
@@ -179,6 +181,8 @@ class DeployTest(unittest.TestCase):
     @mock.patch('subprocess.call')
     @mock.patch('subprocess.check_output', lambda cmd, text: '/path/to/rclone.conf')
     def test_update_remote_storage_with_rclone_mock(self, mock_call):
+        awsbucket = 'test_bucket_folder'
+
         def _mock_subprocess_call(cmd):
             self.assertEqual(
                 cmd,
@@ -194,10 +198,10 @@ class DeployTest(unittest.TestCase):
         mock_call.side_effect = _mock_subprocess_call
 
         fdroidserver.deploy.config = {
-            'awsbucket': 'test_bucket_folder',
+            'awsbucket': awsbucket,
             'rclone_config': 'test_local_config',
         }
-        fdroidserver.deploy.update_remote_storage_with_rclone('repo')
+        fdroidserver.deploy.update_remote_storage_with_rclone('repo', awsbucket)
         mock_call.assert_called_once()
 
     def test_update_serverwebroot(self):

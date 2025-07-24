@@ -108,7 +108,7 @@ def update_awsbucket(repo_section, is_index_only=False, verbose=False, quiet=Fal
 
 
 def update_remote_storage_with_rclone(
-    repo_section, is_index_only=False, verbose=False, quiet=False
+    repo_section, awsbucket, is_index_only=False, verbose=False, quiet=False
 ):
     """Sync the directory `repo_section` (including subdirectories) to configed cloud services.
 
@@ -123,7 +123,7 @@ def update_remote_storage_with_rclone(
     See https://rclone.org/docs/#config-config-file
 
     """
-    logging.debug(_('Using rclone to sync with: {url}').format(url=config['awsbucket']))
+    logging.debug(_('Using rclone to sync to "{name}"').format(name=awsbucket))
 
     path = config.get('path_to_custom_rclone_config')
     if path:
@@ -158,7 +158,7 @@ def update_remote_storage_with_rclone(
         for source in files_to_sync:
             for remote_config in rclone_config:
                 complete_remote_path = (
-                    f'{remote_config}:{config["awsbucket"]}/{upload_dir}'
+                    f'{remote_config}:{awsbucket}/{upload_dir}'
                 )
                 rclone_sync_command = ['rclone', 'sync', source, complete_remote_path]
 
@@ -215,7 +215,7 @@ def update_remote_storage_with_rclone(
         for source in files_to_sync:
             for remote_config in rclone_config:
                 complete_remote_path = (
-                    f'{remote_config}:{config["awsbucket"]}/{upload_dir}'
+                    f'{remote_config}:{awsbucket}/{upload_dir}'
                 )
                 rclone_sync_command = ['rclone', 'sync', source, complete_remote_path]
 
@@ -233,13 +233,6 @@ def update_remote_storage_with_rclone(
 
                 if subprocess.call(rclone_sync_command) != 0:
                     raise FDroidException()
-
-    if config.get("awsbucket") is None and config.get('rclone_config') is None:
-        raise FDroidException(
-            _(
-                'To use deploy repo, rclone_config or awsbucket must be set in config.yml!'
-            )
-        )
 
 
 def update_serverwebroot(serverwebroot, repo_section):
@@ -1133,9 +1126,10 @@ def main():
             # update_servergitmirrors will take care of multiple mirrors so don't need a foreach
             update_servergitmirrors(config['servergitmirrors'], repo_section)
         if config.get('awsbucket'):
+            awsbucket = config['awsbucket']
             index_only = config.get('awsbucket_index_only')
             update_remote_storage_with_rclone(
-                repo_section, index_only, options.verbose, options.quiet
+                repo_section, awsbucket, index_only, options.verbose, options.quiet
             )
         if config.get('androidobservatory'):
             upload_to_android_observatory(repo_section)
