@@ -155,10 +155,10 @@ def update_remote_storage_with_rclone(
     upload_dir = 'fdroid/' + repo_section
 
     if is_index_only:
-        sources = _get_index_file_paths(repo_section)
-        sources = _remove_missing_files(sources)
+        files_to_sync = _get_index_file_paths(repo_section)
+        files_to_sync = _remove_missing_files(files_to_sync)
     else:
-        sources = [repo_section]
+        files_to_sync = [repo_section]
 
     if config.get('rclone_config') is not None and config.get('awsbucket') is not None:
         if isinstance(config['rclone_config'], str):
@@ -166,7 +166,7 @@ def update_remote_storage_with_rclone(
         else:
             rclone_config = config['rclone_config']
 
-        for source in sources:
+        for source in files_to_sync:
             for remote_config in rclone_config:
                 complete_remote_path = (
                     f'{remote_config}:{config["awsbucket"]}/{upload_dir}'
@@ -218,7 +218,7 @@ def update_remote_storage_with_rclone(
         else:
             rclone_config = default_remote
 
-        for source in sources:
+        for source in files_to_sync:
             for remote_config in rclone_config:
                 complete_remote_path = (
                     f'{remote_config}:{config["awsbucket"]}/{upload_dir}'
