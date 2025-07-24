@@ -125,32 +125,21 @@ def update_remote_storage_with_rclone(
     """
     logging.debug(_('Using rclone to sync with: {url}').format(url=config['awsbucket']))
 
-    if config.get('path_to_custom_rclone_config') is not None:
-        user_rclone_conf = config['path_to_custom_rclone_config']
-        if os.path.exists(user_rclone_conf):
-            logging.info("'path_to_custom_rclone_config' found in config.yml")
-            logging.info(
-                _('Using "{path}" for syncing with remote storage.').format(
-                    path=user_rclone_conf
+    path = config.get('path_to_custom_rclone_config')
+    if path:
+        if not os.path.exists(path):
+            logging.error(
+                _('path_to_custom_rclone_config: {path} does not exist!').format(
+                    path=path
                 )
             )
-            configfilename = user_rclone_conf
-        else:
-            logging.info('Custom configuration not found.')
-            logging.info(
-                'Using default configuration at {}'.format(
-                    subprocess.check_output(['rclone', 'config', 'file'], text=True)
-                )
-            )
-            configfilename = None
+            sys.exit(1)
+        configfilename = path
     else:
-        logging.info('Custom configuration not found.')
-        logging.info(
-            'Using default configuration at {}'.format(
-                subprocess.check_output(['rclone', 'config', 'file'], text=True)
-            )
-        )
         configfilename = None
+        output = subprocess.check_output(['rclone', 'config', 'file'], text=True)
+        path = output.split('\n')[-2]
+    logging.info(_('Using "{path}" for rclone config.').format(path=path))
 
     upload_dir = 'fdroid/' + repo_section
 
