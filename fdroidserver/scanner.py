@@ -1157,6 +1157,17 @@ def main():
         default=False,
         help=_("Exit with a non-zero code if problems were found"),
     )
+    # intended for fdroidserver managed container/VM, where putting the source
+    # code in place is managed by a separate operation/subcommand
+    parser.add_argument(
+        "--skip-vcs-fetch",
+        action="store_true",
+        default=False,
+        help=_(
+            "skip fetching the latest version of code from the web, just"
+            "scan whatever is in ./build at the moment."
+        ),
+    )
     metadata.add_metadata_arguments(parser)
     options = common.parse_args(parser)
     metadata.warnings_action = options.W
@@ -1254,9 +1265,10 @@ def main():
 
                 logging.info("...scanning version " + build.versionName)
                 # Prepare the source code...
-                common.prepare_source(
-                    vcs, app, build, build_dir, srclib_dir, extlib_dir, False
-                )
+                if not options.skip_vcs_fetch:
+                    common.prepare_source(
+                        vcs, app, build, build_dir, srclib_dir, extlib_dir, False
+                    )
 
                 count = scan_source(build_dir, build, json_per_build=json_per_build)
                 if count > 0:
@@ -1297,6 +1309,9 @@ def main():
         print(json.dumps(json_output))
     elif probcount or options.verbose:
         print(_("%d problems found") % probcount)
+
+    if options.exit_code and probcount > 0:
+        sys.exit(ExitCode.NONFREE_CODE)
 
 
 if __name__ == "__main__":

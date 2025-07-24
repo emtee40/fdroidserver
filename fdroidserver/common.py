@@ -65,8 +65,10 @@ import sys
 import re
 import ast
 import gzip
+import shlex
 import shutil
 import stat
+import select
 import subprocess
 import time
 import operator
@@ -103,6 +105,11 @@ from . import apksigcopier, common
 
 # The path to this fdroidserver distribution
 FDROID_PATH = os.path.realpath(os.path.join(os.path.dirname(__file__), '..'))
+
+# The path to the homedir where apps are built in the container/VM.
+BUILD_HOME = '/home/vagrant'
+# Username inside of build containers/VMs used for runing builds.
+BUILD_USER = 'vagrant'
 
 # There needs to be a default, and this is the most common for software.
 DEFAULT_LOCALE = 'en-US'
@@ -328,6 +335,112 @@ def set_console_logging(verbose=False, color=False):
 
     logging.basicConfig(
         force=True, level=level, handlers=[stdout_handler, stderr_handler]
+    )
+
+
+class GzipFileHandler(logging.Handler):
+    def __init__(self, filename):
+        super().__init__()
+        self.filename = filename
+        self.sfmt = logging.Formatter('%(message)s')
+        self.efmt = logging.Formatter(_('ERROR: %(message)s'))
+
+    def emit(self, record):
+        msg = (
+            self.efmt.format(record)
+            if record.levelno >= logging.ERROR
+            else self.sfmt.format(record)
+        )
+        with gzip.open(self.filename, 'at') as f:
+            f.write(msg + '\n')
+
+
+def set_build_logging(appid, vercode, reset=False):
+    # make sure unsigned dir exists before logger tries to write there
+    if not os.path.exists('unsigned'):
+        os.mkdir('unsigned')
+
+    # This needs to be absolute because I've encountered code paths that change
+    # the current working directory.
+    logpath = os.path.abspath(f'unsigned/{appid}_{vercode}.log.gz')
+    if reset and os.path.exists(logpath):
+        os.remove(logpath)
+    gzip_handler = GzipFileHandler(logpath)
+    logging.getLogger().addHandler(gzip_handler)
+
+
+class PopenWithLogging(subprocess.Popen):
+    """Subclass of subprocess.Popen that logs output to python logging.
+
+    This logs stdout of the subprocess with logging.info and stderr with
+    logging.error.
+    """
+
+    def __init__(self, command, **kwargs):
+        if 'text' in kwargs:
+            del kwargs['text']
+        super().__init__(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1, **kwargs)
+
+    def run(self, input=None):
+        poller = select.poll()
+        poller.register(self.stdout, select.POLLIN)
+        poller.register(self.stderr, select.POLLIN)
+
+        if input is not None:
+            self.stdin.write(input)
+            self.stdin.close()
+
+        # interval for checking in on output/return code of subprocess
+        POLL_TIMEOUT = 500  # in milliseconds
+        self.stdout_buf = ""
+        self.stderr_buf = ""
+        while True:
+            for fd, _event in poller.poll(POLL_TIMEOUT):
+                line = (self.stdout if fd == self.stdout.fileno() else self.stderr).readline()
+                if line:
+                    if fd == self.stdout.fileno():
+                        logging.info(line.strip())
+                        self.stdout_buf += line
+                    elif fd == self.stderr.fileno():
+                        logging.error(line.strip())
+                        self.stderr_buf += line
+                else:
+                    poller.unregister(fd)
+
+            if self.poll() is not None:
+                break
+
+        # Read any remaining output after the subprocess has finished
+        for fd in (self.stdout, self.stderr):
+            while True:
+                line = fd.readline()
+                if not line:
+                    break
+                if fd == self.stdout:
+                    logging.info(line.strip())
+                    self.stdout_buf += line
+                else:
+                    logging.error(line.strip())
+                    self.stderr_buf += line
+
+        return self.returncode
+
+
+def run_with_logging(command, input=None, **kwargs):
+    """Run a command using PopenWithLogging similar to subprocess.run.
+
+    Returns
+    -------
+        CompletedProcess: An object containing information about the completed process.
+    """
+    process = PopenWithLogging(command, **kwargs)
+    return_code = process.run(input=input)
+
+    return subprocess.CompletedProcess(
+        args=command,
+        returncode=return_code,
+        stdout=process.stdout_buf,
+        stderr=process.stderr_buf,
     )
 
 
@@ -1045,6 +1158,27 @@ def get_local_metadata_files():
     return glob.glob('.fdroid.[a-jl-z]*[a-rt-z]')
 
 
+def split_pkg_arg(appid_versionCode_pair):
+    """Split 'appid:versionCode' pair into 2 separate values safely.
+
+    :raises ValueError: if argument is not parseable
+    :return: (appid, versionCode) tuple with the 2 parsed values
+    """
+    tokens = appid_versionCode_pair.split(":")
+    if len(tokens) != 2:
+        raise ValueError(
+            _("'{}' is not a valid pair of the form appId:versionCode pair").format(
+                appid_versionCode_pair
+            )
+        )
+    if not is_valid_package_name(tokens[0]):
+        raise ValueError(
+            _("'{}' does not start with a valid appId").format(appid_versionCode_pair)
+        )
+    versionCode = version_code_string_to_int(tokens[1])
+    return tokens[0], versionCode
+
+
 def read_pkg_args(appid_versionCode_pairs, allow_version_codes=False):
     """No summary.
 
@@ -1109,7 +1243,7 @@ def get_metadata_files(vercodes):
             metadatafiles.append(f)
         else:
             found_invalid = True
-            logging.critical(_("No such package: %s") % appid)
+            logging.critical(_("No such package: %s (%s)") % appid, f)
     if found_invalid:
         raise FDroidException(_("Found invalid appids in arguments"))
     return metadatafiles
@@ -1233,6 +1367,30 @@ def get_toolsversion_logname(app, build):
 
 def get_src_tarball_name(appid, versionCode):
     return f"{appid}_{versionCode}_src.tar.gz"
+
+
+def get_container_name(appid_vercode):
+    """Return unique name for associating a build with a container or VM."""
+    appid, vercode = split_pkg_arg(appid_vercode)
+    return f'{appid}_{vercode}'
+
+
+def get_pod_name(appid_vercode):
+    """Return unique name for associating a build with a Podman "pod"."""
+    appid, vercode = split_pkg_arg(appid_vercode)
+    return f'{appid}_{vercode}_pod'
+
+
+def get_vagrantfile_path(appid_vercode):
+    """Return the path for the unique VM for a given build."""
+    cachedir = Path(get_default_cachedir()) / 'buildserver'
+    cachedir.mkdir(exist_ok=True)
+    # vagrant doesn't support ':' in VM names
+    return Path(cachedir, appid_vercode.replace(":", "_"), 'Vagrantfile')
+
+
+def get_virt_container_type(default='vagrant'):
+    return common.get_config().get('virt_container_type', default)
 
 
 def get_source_date_epoch(build_dir):
@@ -1365,7 +1523,24 @@ def get_head_commit_id(git_repo_dir):
 
 
 def setup_vcs(app):
-    """Checkout code from VCS and return instance of vcs and the build dir."""
+    """Create a VCS instance for given app.
+
+    This is a factory function that creates the correct type of VCS instance.
+    This doesn't checkout or clone any source code, it just creates a VCS
+    instance.
+
+    Parameters
+    ----------
+    app
+        metadata app object
+
+    Returns
+    -------
+    vcs
+        VCS instance corresponding to passed app
+    build_dir
+        source code checkout directory for the supplied app
+    """
     build_dir = get_build_dir(app)
 
     # Set up vcs interface and make sure we have the latest code...
@@ -2392,7 +2567,41 @@ def getsrclib(spec, srclib_dir, basepath=False,
     referencing it, which may be a subdirectory of the actual project. If
     you want the base directory of the project, pass 'basepath=True'.
 
-    spec and srclib_dir are both strings, not pathlib.Path.
+    Parameters
+    ----------
+    spec
+        srclib identifier (e.g. 'reproducible-apk-tools@v0.2.3').
+        must be string.
+    srclib_dir
+        base dir for holding checkouts of srclibs (usually './build/srclib').
+        must be a string.
+    basepath
+        changes the output of libdir to the base path, if set to True (default:
+        False)
+    raw
+        Don't sparese the spec instead use the unparsed spec as name, if set to
+        True (default: False)
+    prepare
+        Don't run `Prepare` commands in metadata, if set to False (default:
+        True)
+    preponly
+        Don't checkout the latest source code, if set to True (default: False)
+    refresh
+        Don't fetch latest source code from git remote, if set to False
+        (default: True)
+    build
+        metadata build object
+
+    Returns
+    -------
+    name
+        name of the srclib (e.g. 'mylib' when the spec is 'mylib@1.2.3')
+    number
+        number prefix from srclib spec (e.g. '7' when spec is '7:mylib@1.2.3')
+        (only used for ant builds)
+    libdir
+        (sub-)directory with the source code of this srclib (if basepath is set
+        this will ignore 'Subdir' from srclib metadata)
     """
     number = None
     subdir = None
@@ -2406,8 +2615,10 @@ def getsrclib(spec, srclib_dir, basepath=False,
     else:
         name, ref, number, subdir = parse_srclib_spec(spec)
 
+    if len(fdroidserver.metadata.srclibs) == 0:
+        fdroidserver.metadata.read_srclibs()
     if name not in fdroidserver.metadata.srclibs:
-        raise VCSException('srclib ' + name + ' not found.')
+        raise VCSException(f"srclib '{name}' metadata file not found.")
 
     srclib = fdroidserver.metadata.srclibs[name]
 
@@ -4833,15 +5044,43 @@ def _install_ndk(ndk):
 
     sdk_path = config['sdk_path']
     sdkmanager.install(f'ndk;{ndk}', sdk_path)
+    # we've installed a new NDK so add it to known paths in config
+    init_auto_install_ndk_paths(config)
+
+
+def init_auto_install_ndk_paths(config):
+    """Scan file system for sdkmanager NDK installs."""
+    sdk_path = config['sdk_path']
+    known_ndk_versions = load_ndk_version_map()
     for found in glob.glob(f'{sdk_path}/ndk/*'):
-        version = get_ndk_version(found)
-        if 'ndk_paths' not in config:
-            config['ndk_paths'] = dict()
-        config['ndk_paths'][ndk] = found
-        config['ndk_paths'][version] = found
-        logging.info(
-            _('Set NDK {release} ({version}) up').format(release=ndk, version=version)
-        )
+        version = os.path.basename(found)
+        ndk = known_ndk_versions.get(version)
+        # only add ndks sdkmanager is aware of
+        if version:
+            if 'ndk_paths' not in config:
+                config['ndk_paths'] = dict()
+            config['ndk_paths'][ndk] = found
+            config['ndk_paths'][version] = found
+            logging.info(
+                _('Set NDK {release} ({version}) up').format(release=ndk, version=version)
+            )
+
+
+def load_ndk_version_map():
+    """Extract the ndk version mapping from sdk manager.
+
+    Returns
+    -------
+    dict:
+        key valye pairs mapping abreviated NDK version ids to their full
+        version numbers. (e.g. {'11.0.2655954': 'r11'})
+    """
+    import sdkmanager
+
+    # initalize package-level variable sdkmanager.SDK_REVISIONS if needed
+    if not hasattr(sdkmanager, 'NDK_REVISIONS') or not sdkmanager.NDK_REVISIONS:
+        sdkmanager.build_package_list()
+    return {y: x for x, y in sdkmanager.NDK_REVISIONS.items()}
 
 
 def calculate_archive_policy(app, default):
@@ -4942,3 +5181,242 @@ FDROIDORG_MIRRORS = [
 FDROIDORG_FINGERPRINT = (
     '43238D512C1E5EB2D6569F4A3AFBF5523418B82E0A3ED1552770ABB9A9C9CCAB'
 )
+
+
+PODMAN_BUILDSERVER_IMAGE = 'registry.gitlab.com/fdroid/fdroidserver:buildserver'
+
+
+def podman_list_containers():
+    cmd = ['podman', 'ps', '--format={{.Names}}', '--all']
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception("error: could not run `podman ps`, make sure podman is installed and working")
+    return str(r.stdout, 'utf-8').split()
+
+
+def podman_base_image(appid, vercode):
+    cmd = ['podman', 'inspect', '--format={{.Config.Image}}', get_container_name(appid, vercode)]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception("error: could not run `podman inspect`, make sure podman is installed and working")
+    return str(r.stdout, 'utf-8').strip()
+
+
+def podman_check_container(appid, vercode):
+    container_name = get_container_name(appid, vercode)
+    if container_name not in podman_list_containers():
+        raise BuildException(f'Container for {appid}:{vercode} not found!')
+    container_img = podman_base_image(appid, vercode)
+    if PODMAN_BUILDSERVER_IMAGE != container_img:
+        raise BuildException(
+            f'Container for {appid}:{vercode} has wrong image: {container_img} (expected: {PODMAN_BUILDSERVER_IMAGE})'
+        )
+
+
+def podman_pull(img):
+    cmd = ['podman', 'pull', img]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if r.returncode:
+        raise BuildException(f"error: pulling podman container fialed. ('podman pull {img}')")
+
+
+def inside_exec(appid, vercode, command, virt_container_type="vagrant", user="root", verbose=False):
+    """Execute the command inside of the VM for the build."""
+    if virt_container_type == 'vagrant':
+        vagrant_exec(appid, vercode, command, user=user, verbose=verbose)
+    elif virt_container_type == 'podman':
+        podman_exec(appid, vercode, command, user=user, verbose=verbose)
+    else:
+        raise Exception(
+            f"'{virt_container_type}' not supported, currently supported: vagrant, podman"
+        )
+
+
+def podman_exec(appid, vercode, command, user='root', verbose=False):
+    """Execute command inside podmain container of a specific build."""
+    container_name = get_container_name(appid, vercode)
+    r = run_with_logging(
+        [
+            'podman',
+            'exec',
+            '--interactive',
+            f'--user={user}',
+            f'--workdir={BUILD_HOME}',
+            container_name,
+            '/bin/bash', '-e', '-l',  # -x is too much spam
+        ],
+        input=shlex.join(command),
+        text=True,
+    )
+    if r.returncode != 0:
+        raise Exception(f"Error: podman call failed [{r.returncode}] ('{' '.join(r.args)} << {shlex.join(command)}')")
+
+
+def podman_container_create(container_name, image):
+    cmd = [
+        'podman',
+        'create',
+        f'--name={container_name}',
+        '--interactive',
+        '--tty',
+        '--rm',
+        '--',
+        image,
+        '/bin/bash',
+        '-e',
+        '-i',
+        '-l',
+    ]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception(f'error: could not create podman container ({container_name})')
+
+
+def podman_container_start(container_name):
+    cmd = ['podman', 'start', container_name]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception(f"error: starting container failed ('{' '.join(cmd)}')")
+
+
+def podman_container_stop(container_name):
+    cmd = ['podman', 'stop', container_name]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception(f"error: stopping container failed ('{' '.join(cmd)}')")
+
+
+def podman_container_status(container_name):
+    cmd = ['podman', 'inspect', '--format={{.State.Status}}', container_name]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception(f"error: reading container status failed ('{' '.join(cmd)}')")
+    return str(r.stdout, 'utf-8').strip().lower()
+
+
+def podman_container_remove(container_name):
+    cmd = ['podman', 'rm', '--time=0', '-f', container_name]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception(f"error: removing container failed ('{' '.join(cmd)}')")
+
+
+def podman_cp(container_name, src_path, dest_path):
+    cmd = ['podman', 'cp', src_path, dest_path]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception(f"error: copying file into contianer failed ('{' '.join(cmd)}')")
+
+
+def podman_mkdir(container_name, path):
+    cmd = ['podman', 'exec', container_name, 'mkdir', '--parents', path]
+    r = subprocess.run(cmd, stdout=subprocess.PIPE)
+    if r.returncode:
+        raise Exception(f"error: creating folder failed ('{' '.join(cmd)}')")
+
+
+def get_container_name(appid, vercode):
+    """Return unique name for associating a build with a container or VM."""
+    return f'{appid}_{vercode}'
+
+
+def setup_virt_container_type_opts(parser):
+    parser.add_argument(
+        "--vagrant",
+        default=False,
+        action="store_true",
+        help="overrides 'virt_container_type' setting to 'vagrant'",
+    )
+    parser.add_argument(
+        "--podman",
+        default=False,
+        action="store_true",
+        help="overrides 'virt_container_type' setting to 'podman'",
+    )
+
+
+def get_virt_cpus_opt(options):
+    """Read options/config and deduce number of requested cpus for build VM."""
+    if options.cpus:
+        return options.cpu
+    # no cpu count configured pick a calculate a reasonable default value
+    cpu_cnt = os.cpu_count()
+    if cpu_cnt < 8:
+        return max(1, int(0.5 * cpu_cnt))
+    # use a quater of available cpus if tere
+    return 2 + int(0.25 * cpu_cnt)
+
+
+def get_virt_memory_opt(options):
+    """Read VM memory size from options/config or return default."""
+    if options.memory:
+        return options.memory
+    # default to 6 GB of memory (minimum for fdroidclient in 2025)
+    return 6144
+
+
+def get_virt_container_type_opt(options):
+    """Read options/config and deduce seleceted container type."""
+    if sum([options.podman, options.vagrant]) > 1:
+        raise Exception("multiple container/vm overrides specified")
+    elif options.podman:
+        virt_container_type = 'podman'
+    elif options.vagrant:
+        virt_container_type = 'vagrant'
+    else:
+        virt_container_type = get_virt_container_type()
+
+    if virt_container_type not in ("podman", "vagrant"):
+        raise Exception(
+            f"'{virt_container_type}' not supported, currently supported: podman, vagrant"
+        )
+
+    if shutil.which(virt_container_type) is None:
+        raise Exception(f"'{virt_container_type}' not found, make sure it's installed")
+
+    return virt_container_type
+
+
+def get_virt_container_type(default='vagrant'):
+    return common.get_config().get('virt_container_type', default)
+
+
+def get_vagrantfile_path(appid, vercode):
+    """Return the path for the unique VM for a given build."""
+    # TODO: usually cache folders should be safe to remove at any time, this is
+    # not ture for vagrant folders. So we might want to move this to a folder
+    # that's not going to be deleted at random points in time.
+    cachedir = Path(common.get_default_cachedir()) / 'buildserver'
+    cachedir.mkdir(exist_ok=True, parents=True)
+    # vagrant doesn't support ':' in VM names, so using '_' instead
+    return Path(cachedir, f"{appid}_{vercode}", 'Vagrantfile')
+
+
+def vagrant_exec(appid, vercode, command, user='root', verbose=False):
+    vagrantfile = get_vagrantfile_path(appid, vercode)
+    r = run_with_logging(
+        [
+            'vagrant',
+            'ssh',
+            '-c',
+            'sudo bash' if user == 'root' else 'bash',
+        ],
+        input=shlex.join(command),
+        text=True,
+        cwd=vagrantfile.parent,
+    )
+    if r.returncode != 0:
+        raise Exception(f"Error: vagrant call failed [{r.returncode}] ('{' '.join(r.args)} << {shlex.join(command)}')")
+
+
+def vagrant_destroy(appid, vercode):
+    import vagrant
+
+    vagrantfile = get_vagrantfile_path(appid, vercode)
+
+    if vagrantfile.is_file():
+        v = vagrant.Vagrant(vagrantfile.parent)
+        v.destroy()
+        logging.info(f"destoyed vagrant build VM ({appid}:{vercode})")
+    if vagrantfile.parent.exists():
+        shutil.rmtree(vagrantfile.parent, ignore_errors=True)
