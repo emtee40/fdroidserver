@@ -186,6 +186,44 @@ ubuntu_lts_ppa:
     - ./run-tests
 
 
+# Test to see how rclone works with S3
+test_deploy_to_s3_with_rclone:
+  image: debian:bookworm-slim
+  <<: *apt-template
+  services:
+    - name: docker:dind
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_DRIVER: overlay2
+    DOCKER_TLS_CERTDIR: ""
+  before_script:
+    # ensure minio is up before executing tests
+    - apt-get update
+    - apt-get install -y
+        curl
+        rclone
+        apksigner
+        git
+        python3-venv
+    - python3 -m venv test-venv
+    - . test-venv/bin/activate
+    - pip install androguard==3.3.5
+    - pip install testcontainers[minio]
+    - pip install $(pwd)
+  script:
+    - python3 -m unittest tests.test_deploy.DeployTest.test_update_remote_storage_with_rclone
+    - python3 -m unittest tests.test_deploy.DeployTest.test_update_remote_storage_with_rclone_in_index_only_mode
+    - python3 -m unittest tests.test_deploy.DeployTest.test_update_remote_storage_with_rclone_mock
+    - python3 -m unittest tests.test_integration.IntegrationTest.test_update_remote_storage_with_rclone_and_minio
+    - python3 -m unittest tests.test_integration.IntegrationTest.test_update_remote_storage_with_rclone_and_minio_in_index_only_mode
+  rules:
+    - changes:
+        - fdroidserver/deploy.py
+        - tests/test_deploy.py
+        - tests/test_integration.py
+
+
 # Test using Ubuntu/jammy LTS (supported til April, 2027) with depends
 # from pypi and sdkmanager.  The venv is used to isolate the dist
 # tarball generation environment from the clean install environment.
