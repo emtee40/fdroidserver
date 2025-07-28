@@ -206,7 +206,7 @@ def update_remote_storage_with_rclone(
                 + ' to '
                 + complete_remote_path
             )
-            logging.info(rclone_sync_command)
+            print(rclone_sync_command)
 
             if subprocess.call(rclone_sync_command) != 0:
                 raise FDroidException()
@@ -280,7 +280,7 @@ def update_remote_storage_with_rclone(
                 + ' to '
                 + complete_remote_path
             )
-            logging.info(rclone_sync_command)
+            print(rclone_sync_command)
 
             if subprocess.call(rclone_sync_command) != 0:
                 raise FDroidException()
