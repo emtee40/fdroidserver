@@ -699,9 +699,10 @@ def build_local(app, build, vcs, build_dir, output_dir, log_dir, srclib_dir, ext
         if build.gradleprops:
             cmd += ['-P' + kv for kv in build.gradleprops]
 
-        cmd += gradletasks
-
-        p = FDroidPopen(cmd, cwd=root_dir, envs={"GRADLE_VERSION_DIR": config['gradle_version_dir'], "CACHEDIR": config['cachedir']})
+        for task in gradletasks:
+            p = FDroidPopen(cmd + [task], cwd=root_dir, envs={"GRADLE_VERSION_DIR": config['gradle_version_dir'], "CACHEDIR": config['cachedir']})
+            if p is not None and p.returncode != 0:
+                break
 
     elif bmethod == 'ant':
         logging.info("Building Ant project...")
