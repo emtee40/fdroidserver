@@ -95,6 +95,31 @@ def _remove_missing_files(files: List[str]) -> List[str]:
     return existing
 
 
+def _get_all_files(base_dir):
+    """Returns a list of all files in a directory"""
+    base_dir = str(base_dir) + "/**"
+    files = glob.glob(base_dir, recursive=True)
+    return [f for f in files if os.path.isfile(f)]
+
+
+def _generate_excluded_string_pattern(set_of_files):
+    """Returns excluded files pattern that is used by rclone"""
+    patterns = set()
+    for f in set_of_files:
+        if f.endswith('.apk'):
+            patterns.add('*.apk')
+        elif f.startswith('repo/status/'):
+            patterns.add('status/**')
+        elif f.startswith('repo/icons/') or f == 'repo/icons':
+            patterns.add('icons/**')
+        elif f.startswith('repo/diff/'):
+            patterns.add('diff/**')
+        elif f.startswith('repo/icons-'):
+            patterns.add('icons-*/**')
+
+    return "{" + ",".join(sorted(patterns)) + "}"
+
+
 def update_awsbucket(repo_section, is_index_only=False, verbose=False, quiet=False):
     """Sync the directory `repo_section` (including subdirectories) to AWS S3 US East.
 
@@ -143,51 +168,63 @@ def update_remote_storage_with_rclone(
 
     upload_dir = 'fdroid/' + repo_section
 
-    if is_index_only:
-        files_to_sync = _get_index_file_paths(repo_section)
-        files_to_sync = _remove_missing_files(files_to_sync)
-    else:
-        files_to_sync = [repo_section]
-
     if config.get('rclone_config') is not None and config.get('awsbucket') is not None:
         if isinstance(config['rclone_config'], str):
             rclone_config = [config['rclone_config']]
         else:
             rclone_config = config['rclone_config']
 
-        for source in files_to_sync:
-            for remote_config in rclone_config:
-                complete_remote_path = (
-                    f'{remote_config}:{awsbucket}/{upload_dir}'
+        for remote_config in rclone_config:
+            complete_remote_path = f'{remote_config}:{awsbucket}/{upload_dir}'
+            rclone_sync_command = ['rclone', 'sync', repo_section, complete_remote_path]
+
+            if is_index_only:
+                files_to_sync = _get_index_file_paths(repo_section)
+                index_only_files = _remove_missing_files(files_to_sync)
+                all_files = _get_all_files(repo_section)
+                excluded_files_set = set(all_files) - set(index_only_files)
+                rclone_exclusion_pattern = _generate_excluded_string_pattern(
+                    excluded_files_set
                 )
-                rclone_sync_command = ['rclone', 'sync', source, complete_remote_path]
+                rclone_sync_command += ['--exclude']
+                rclone_sync_command += [rclone_exclusion_pattern]
+                rclone_sync_command += ['--delete-excluded']
 
-                if verbose:
-                    rclone_sync_command += ['--verbose']
-                elif quiet:
-                    rclone_sync_command += ['--quiet']
+            rclone_sync_command += ['--checksum']
 
-                if configfilename:
-                    rclone_sync_command += ['--config=' + configfilename]
+            if verbose:
+                rclone_sync_command += ['--verbose']
+            elif quiet:
+                rclone_sync_command += ['--quiet']
 
-                logging.debug(
-                    "rclone sync all files in " + source + ' to ' + complete_remote_path
-                )
+            if configfilename:
+                rclone_sync_command += ['--config=' + configfilename]
 
-                if subprocess.call(rclone_sync_command) != 0:
-                    raise FDroidException()
+            logging.debug(
+                "rclone sync all files in "
+                + repo_section
+                + ' to '
+                + complete_remote_path
+            )
+
+            print(rclone_sync_command)
+
+            if subprocess.call(rclone_sync_command) != 0:
+                raise FDroidException()
 
     if config.get("awsbucket") is not None and config.get('rclone_config') is None:
         env = os.environ
         if not env.get("AWS_SECRET_ACCESS_KEY") and not env.get("AWS_SECRET_KEY"):
             raise FDroidException(
                 _(
-                    """"AWS_SECRET_ACCESS_KEY must be set as an environmental variable!"""
+                    """"AWS_SECRET_ACCESS_KEY" or "AWS_SECRET_KEY" must be set as an environmental variable!"""
                 )
             )
         if not env.get("AWS_ACCESS_KEY_ID") and not env.get('AWS_ACCESS_KEY'):
             raise FDroidException(
-                _(""""AWS_ACCESS_KEY_ID" must be set as an environmental variable!""")
+                _(
+                    """"AWS_ACCESS_KEY_ID" or "AWS_ACCESS_KEY" must be set as an environmental variable!"""
+                )
             )
 
         default_remote = "AWS-S3-US-East-1"
@@ -203,36 +240,50 @@ def update_remote_storage_with_rclone(
         env_rclone_config.set(default_remote, "region", "us-east-1")
         env_rclone_config.set(default_remote, "env_auth", "true")
 
-        with open("rclone.conf", "w", encoding="utf-8") as autoconfigfile:
+        with open("fdroid-deploy-rclone.conf", "w", encoding="utf-8") as autoconfigfile:
             env_rclone_config.write(autoconfigfile)
-        configfilename = ".fdroid-deploy-rclone.conf"
+        configfilename = "fdroid-deploy-rclone.conf"
 
         if isinstance(default_remote, str):
             rclone_config = [default_remote]
         else:
             rclone_config = default_remote
 
-        for source in files_to_sync:
-            for remote_config in rclone_config:
-                complete_remote_path = (
-                    f'{remote_config}:{awsbucket}/{upload_dir}'
+        for remote_config in rclone_config:
+            complete_remote_path = f'{remote_config}:{awsbucket}/{upload_dir}'
+            rclone_sync_command = ['rclone', 'sync', repo_section, complete_remote_path]
+
+            if is_index_only:
+                files_to_sync = _get_index_file_paths(repo_section)
+                index_only_files = _remove_missing_files(files_to_sync)
+                all_files = _get_all_files(repo_section)
+                excluded_files_set = set(all_files) - set(index_only_files)
+                rclone_exclusion_pattern = _generate_excluded_string_pattern(
+                    excluded_files_set
                 )
-                rclone_sync_command = ['rclone', 'sync', source, complete_remote_path]
+                rclone_sync_command += ['--exclude']
+                rclone_sync_command += [rclone_exclusion_pattern]
+                rclone_sync_command += ['--delete-excluded']
 
-                if verbose:
-                    rclone_sync_command += ['--verbose']
-                elif quiet:
-                    rclone_sync_command += ['--quiet']
+            rclone_sync_command += ['--checksum']
 
-                if configfilename:
-                    rclone_sync_command += ['--config=' + configfilename]
+            if verbose:
+                rclone_sync_command += ['--verbose']
+            elif quiet:
+                rclone_sync_command += ['--quiet']
 
-                logging.debug(
-                    "rclone sync all files in " + source + ' to ' + complete_remote_path
-                )
+            if configfilename:
+                rclone_sync_command += ['--config=' + configfilename]
 
-                if subprocess.call(rclone_sync_command) != 0:
-                    raise FDroidException()
+            logging.debug(
+                "rclone sync all files in "
+                + repo_section
+                + ' to '
+                + complete_remote_path
+            )
+
+            if subprocess.call(rclone_sync_command) != 0:
+                raise FDroidException()
 
 
 def update_serverwebroot(serverwebroot, repo_section):
