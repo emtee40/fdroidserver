@@ -179,7 +179,10 @@ class DeployTest(unittest.TestCase):
         self.assertTrue(dest_index.is_file())
 
     @mock.patch('subprocess.call')
-    @mock.patch('subprocess.check_output', lambda cmd, text: 'Conf file is at:\n/path/to/rclone.conf\n')
+    @mock.patch(
+        'subprocess.check_output',
+        lambda cmd, text: 'Conf file is at:\n/path/to/rclone.conf\n'
+    )
     def test_update_remote_storage_with_rclone_mock(self, mock_call):
         awsbucket = 'test_bucket_folder'
 
