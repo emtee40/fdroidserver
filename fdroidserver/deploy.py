@@ -96,14 +96,14 @@ def _remove_missing_files(files: List[str]) -> List[str]:
 
 
 def _get_all_files(base_dir):
-    """Returns a list of all files in a directory"""
+    """Return a list of all files in a directory."""
     base_dir = str(base_dir) + "/**"
     files = glob.glob(base_dir, recursive=True)
     return [f for f in files if os.path.isfile(f)]
 
 
 def _generate_excluded_string_pattern(set_of_files):
-    """Returns excluded files pattern that is used by rclone"""
+    """Return excluded files pattern that is used by rclone."""
     patterns = set()
     for f in set_of_files:
         if f.endswith('.apk'):
@@ -206,8 +206,6 @@ def update_remote_storage_with_rclone(
                 + ' to '
                 + complete_remote_path
             )
-
-            print(rclone_sync_command)
 
             if subprocess.call(rclone_sync_command) != 0:
                 raise FDroidException()
