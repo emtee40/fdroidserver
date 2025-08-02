@@ -153,11 +153,8 @@ def check_tags(app: metadata.App, pattern: str) -> tuple[str, int, str]:
         build_dir = Path('build') / app.id
         repotype = app.RepoType
 
-    if repotype not in ('git', 'git-svn', 'hg', 'bzr'):
-        raise MetaDataException(_('Tags update mode only works for git, hg, bzr and git-svn repositories currently'))
-
-    if repotype == 'git-svn' and ';' not in app.Repo:
-        raise MetaDataException(_('Tags update mode used in git-svn, but the repo was not set up with tags'))
+    if repotype != "git":
+        raise MetaDataException(_('Tags update mode only works for git repositories currently'))
 
     # Set up vcs interface and make sure we have the latest code...
     vcs = common.getvcs(app.RepoType, app.Repo, build_dir)
@@ -318,12 +315,6 @@ def check_repomanifest(app: metadata.App, branch: Optional[str] = None) -> tuple
         if branch:
             branch = 'origin/' + branch
         vcs.gotorevision(branch)
-    elif repotype == 'git-svn':
-        vcs.gotorevision(branch)
-    elif repotype == 'hg':
-        vcs.gotorevision(branch)
-    elif repotype == 'bzr':
-        vcs.gotorevision(None)
 
     last_build = get_last_build_from_app(app)
     try_init_submodules(app, last_build, vcs)
