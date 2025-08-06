@@ -778,7 +778,7 @@ def _set_localized_text_entry(app, locale, key, f, versionCode=None):
                 if key in ('name', 'summary', 'video'):  # hardcoded as a single line
                     localized[key] = text.strip('\n')[:limit]
                 else:
-                    localized[key] = text[:limit]
+                    localized[key] = re.sub(r">\s*\n\s*<", "><", text)[:limit]
     except Exception as e:
         logging.error(_('{path}: {error}').format(path=f, error=str(e)))
 
