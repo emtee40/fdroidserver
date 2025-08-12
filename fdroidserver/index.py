@@ -556,6 +556,9 @@ def package_metadata(app, repodir):
     if meta["license"] == "Unknown":
         del meta["license"]
 
+    if app["CurrentVersionCode"]:
+        meta["suggestedVersionCode"] = app["CurrentVersionCode"]
+
     if app["Donate"]:
         meta["donate"] = [app["Donate"]]
 
