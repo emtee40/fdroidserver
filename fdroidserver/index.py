@@ -1236,82 +1236,95 @@ def make_v0(apps, apks, repodir, repodict, requestsdict, signer_fingerprints):
         current_version_code = 0
         current_version_file = None
         for apk in apklist:
-            file_extension = common.get_file_extension(apk['apkName'])
-            # find the APK for the "Current Version"
-            if current_version_code < app.CurrentVersionCode:
-                current_version_file = apk['apkName']
-            if current_version_code < apk['versionCode']:
-                current_version_code = apk['versionCode']
+            try:
+                file_extension = common.get_file_extension(apk['apkName'])
+                # find the APK for the "Current Version"
+                if current_version_code < app.CurrentVersionCode:
+                    current_version_file = apk['apkName']
+                if current_version_code < apk['versionCode']:
+                    current_version_code = apk['versionCode']
 
-            apkel = doc.createElement("package")
-            apel.appendChild(apkel)
+                apkel = doc.createElement("package")
+                apel.appendChild(apkel)
 
-            versionName = apk.get('versionName')
-            if not versionName:
-                for build in app.get('Builds', []):
-                    if (
-                        build['versionCode'] == apk['versionCode']
-                        and 'versionName' in build
-                    ):
-                        versionName = build['versionName']
-                        break
-            if versionName:
-                addElement('version', versionName, doc, apkel)
+                versionName = apk.get('versionName')
+                if not versionName:
+                    for build in app.get('Builds', []):
+                        if (
+                            build['versionCode'] == apk['versionCode']
+                            and 'versionName' in build
+                        ):
+                            versionName = build['versionName']
+                            break
+                if versionName:
+                    addElement('version', versionName, doc, apkel)
 
-            addElement('versioncode', str(apk['versionCode']), doc, apkel)
-            addElement('apkname', apk['apkName'], doc, apkel)
-            addElementIfInApk('srcname', apk, 'srcname', doc, apkel)
+                addElement('versioncode', str(apk['versionCode']), doc, apkel)
+                addElement('apkname', apk['apkName'], doc, apkel)
+                addElementIfInApk('srcname', apk, 'srcname', doc, apkel)
 
-            hashel = doc.createElement("hash")
-            hashel.setAttribute('type', 'sha256')
-            hashel.appendChild(doc.createTextNode(apk['hash']))
-            apkel.appendChild(hashel)
+                hashel = doc.createElement("hash")
+                hashel.setAttribute('type', 'sha256')
+                hashel.appendChild(doc.createTextNode(apk['hash']))
+                apkel.appendChild(hashel)
 
-            addElement('size', str(apk['size']), doc, apkel)
-            addElementIfInApk('sdkver', apk,
-                              'minSdkVersion', doc, apkel)
-            addElementIfInApk('targetSdkVersion', apk,
-                              'targetSdkVersion', doc, apkel)
-            addElementIfInApk('maxsdkver', apk,
-                              'maxSdkVersion', doc, apkel)
-            addElementIfInApk('obbMainFile', apk,
-                              'obbMainFile', doc, apkel)
-            addElementIfInApk('obbMainFileSha256', apk,
-                              'obbMainFileSha256', doc, apkel)
-            addElementIfInApk('obbPatchFile', apk,
-                              'obbPatchFile', doc, apkel)
-            addElementIfInApk('obbPatchFileSha256', apk,
-                              'obbPatchFileSha256', doc, apkel)
-            if 'added' in apk:
-                addElement('added', apk['added'].strftime('%Y-%m-%d'), doc, apkel)
+                addElement('size', str(apk['size']), doc, apkel)
+                addElementIfInApk('sdkver', apk,
+                                  'minSdkVersion', doc, apkel)
+                addElementIfInApk('targetSdkVersion', apk,
+                                  'targetSdkVersion', doc, apkel)
+                addElementIfInApk('maxsdkver', apk,
+                                  'maxSdkVersion', doc, apkel)
+                addElementIfInApk('obbMainFile', apk,
+                                  'obbMainFile', doc, apkel)
+                addElementIfInApk('obbMainFileSha256', apk,
+                                  'obbMainFileSha256', doc, apkel)
+                addElementIfInApk('obbPatchFile', apk,
+                                  'obbPatchFile', doc, apkel)
+                addElementIfInApk('obbPatchFileSha256', apk,
+                                  'obbPatchFileSha256', doc, apkel)
+                if 'added' in apk:
+                    addElement('added', apk['added'].strftime('%Y-%m-%d'), doc, apkel)
 
-            if file_extension == 'apk':  # sig is required for APKs, but only APKs
-                addElement('sig', apk['sig'], doc, apkel)
+                if file_extension == 'apk':  # sig is required for APKs, but only APKs
+                    addElement('sig', apk['sig'], doc, apkel)
 
-                old_permissions = set()
-                sorted_permissions = sorted(apk['uses-permission'])
-                for perm in sorted_permissions:
-                    perm_name = perm[0]
-                    if perm_name.startswith("android.permission."):
-                        perm_name = perm_name[19:]
-                    old_permissions.add(perm_name)
-                addElementNonEmpty('permissions', ','.join(sorted(old_permissions)), doc, apkel)
+                    old_permissions = set()
+                    try:
+                        sorted_permissions = sorted(apk['uses-permission'])
+                    except TypeError:
+                        # https://gitlab.com/fdroid/fdroidserver/-/issues/1282
+                        # The apk may list the same permission twice, once with None as the maxSdkVersion
+                        logging.error(_("Failed to sort permissions for {apkfile}: {permissions}".format(
+                            apkfile=apk['apkName'],
+                            permissions=', '.join(map(str, apk['uses-permission'])))))
+                        continue
 
-                for permission in sorted_permissions:
-                    permel = doc.createElement('uses-permission')
-                    if permission[1] is not None:
-                        permel.setAttribute('maxSdkVersion', '%d' % permission[1])
-                        apkel.appendChild(permel)
-                    permel.setAttribute('name', permission[0])
-                for permission_sdk_23 in sorted(apk['uses-permission-sdk-23']):
-                    permel = doc.createElement('uses-permission-sdk-23')
-                    if permission_sdk_23[1] is not None:
-                        permel.setAttribute('maxSdkVersion', '%d' % permission_sdk_23[1])
-                        apkel.appendChild(permel)
-                    permel.setAttribute('name', permission_sdk_23[0])
-                if 'nativecode' in apk:
-                    addElement('nativecode', ','.join(sorted(apk['nativecode'])), doc, apkel)
-                addElementNonEmpty('features', ','.join(sorted(apk['features'])), doc, apkel)
+                    for perm in sorted_permissions:
+                        perm_name = perm[0]
+                        if perm_name.startswith("android.permission."):
+                            perm_name = perm_name[19:]
+                        old_permissions.add(perm_name)
+                    addElementNonEmpty('permissions', ','.join(sorted(old_permissions)), doc, apkel)
+
+                    for permission in sorted_permissions:
+                        permel = doc.createElement('uses-permission')
+                        if permission[1] is not None:
+                            permel.setAttribute('maxSdkVersion', '%d' % permission[1])
+                            apkel.appendChild(permel)
+                        permel.setAttribute('name', permission[0])
+                    for permission_sdk_23 in sorted(apk['uses-permission-sdk-23']):
+                        permel = doc.createElement('uses-permission-sdk-23')
+                        if permission_sdk_23[1] is not None:
+                            permel.setAttribute('maxSdkVersion', '%d' % permission_sdk_23[1])
+                            apkel.appendChild(permel)
+                        permel.setAttribute('name', permission_sdk_23[0])
+                    if 'nativecode' in apk:
+                        addElement('nativecode', ','.join(sorted(apk['nativecode'])), doc, apkel)
+                    addElementNonEmpty('features', ','.join(sorted(apk['features'])), doc, apkel)
+            except:  # nopep8: E722
+                logging.error(_("Error processing {apkfile[apkName]}".format(apkfile=apk)))
+                raise
 
         if current_version_file is not None \
                 and common.config['make_current_version_link'] \
