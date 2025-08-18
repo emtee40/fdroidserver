@@ -628,7 +628,7 @@ def checkupdates_app(app: metadata.App, auto: bool, commit: bool = False) -> Non
                 newbuilds = copy.deepcopy(builds[-len(vercodes):])
 
                 # These are either built-in or invalid in newer system versions
-                bookworm_blocklist = [
+                trixie_blocklist = [
                     'apt-get install -y openjdk-11-jdk',
                     'apt-get install openjdk-11-jdk-headless',
                     'apt-get install -y openjdk-11-jdk-headless',
@@ -637,14 +637,15 @@ def checkupdates_app(app: metadata.App, auto: bool, commit: bool = False) -> Non
                     'apt-get install -y openjdk-17-jdk',
                     'apt-get install openjdk-17-jdk-headless',
                     'apt-get install -y openjdk-17-jdk-headless',
+                    'apt-get install -y openjdk-21-jdk-headless',
                     'update-alternatives --auto java',
                     'update-java-alternatives -a',
                 ]
 
                 for build in newbuilds:
                     if "sudo" in build:
-                        if any("openjdk-11" in line for line in build["sudo"]) or any("openjdk-17" in line for line in build["sudo"]):
-                            build["sudo"] = [line for line in build["sudo"] if line not in bookworm_blocklist]
+                        if any("openjdk-11" in line for line in build["sudo"]) or any("openjdk-17" in line for line in build["sudo"]) or any("openjdk-21" in line for line in build["sudo"]):
+                            build["sudo"] = [line for line in build["sudo"] if line not in trixie_blocklist]
                         if build["sudo"] == ['apt-get update']:
                             build["sudo"] = ''
 
