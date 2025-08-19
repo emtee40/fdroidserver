@@ -780,6 +780,7 @@ def append_filename_to_mirrors(filename, mirrors):
 
 
 def file_entry(filename, hash_value=None):
+    filename = str(filename)
     meta = {}
     meta["name"] = "/" + Path(filename).as_posix().split("/", 1)[1]
     meta["sha256"] = hash_value or sha256sum(filename)
