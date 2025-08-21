@@ -218,6 +218,8 @@ default_config = {
     'archive_older': 0,
     'git_mirror_size_limit': 10000000000,
     'scanner_signature_sources': ['suss'],
+    'framework_res_apk': "/usr/share/android-framework-res/framework-res.apk",
+    'svg2png': 'resvg'
 }
 
 

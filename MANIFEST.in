@@ -570,6 +570,7 @@ include tests/corrupt-featureGraphic.png
 include tests/dummy-keystore.jks
 include tests/dump_internal_metadata_format.py
 include tests/extra/manual-vmtools-test.py
+include tests/extract_icon_testdata.json
 include tests/funding-usernames.yaml
 include tests/get_android_tools_versions/android-ndk-r10e/RELEASE.TXT
 include tests/get_android_tools_versions/android-sdk/ndk-bundle/package.xml
@@ -854,6 +855,7 @@ include tests/test_checkupdates.py
 include tests/test_common.py
 include tests/test_deploy.py
 include tests/test_exception.py
+include tests/test_extract_icon.py
 include tests/test_gradlew-fdroid
 include tests/test_import_subcommand.py
 include tests/test_index.py
