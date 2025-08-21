@@ -53,6 +53,7 @@ COMMANDS = OrderedDict([
     ("signatures", _("Extract signatures from APKs")),
     ("nightly", _("Set up an app build for a nightly build repo")),
     ("mirror", _("Download complete mirrors of small repos")),
+    ("extract_icon", _("Extract icons from APKs")),
 ])
 
 

@@ -104,6 +104,7 @@ apt-get upgrade
 apt-get update || apt-get update
 
 packages="
+ android-framework-res
  androguard/bookworm-backports
  apksigner
  default-jdk-headless
@@ -117,6 +118,7 @@ packages="
  patch
  python3-magic
  python3-packaging
+ resvg
  rsync
  sdkmanager/bookworm-backports
  sudo

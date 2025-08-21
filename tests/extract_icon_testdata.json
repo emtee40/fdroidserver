@@ -1,0 +1,1075 @@
+{
+  "black": {
+    "type": "string",
+    "value": "#FF000000"
+  },
+  "white": {
+    "type": "string",
+    "value": "#FFFFFFFF"
+  },
+  "adaptive_icon_size": {
+    "type": "string",
+    "value": "108dp"
+  },
+  "png_image": {
+    "type": "file",
+    "path": "mipmap/a1.png",
+    "content": "VGhpcyBpcyBhIHRlc3Q="
+  },
+  "jpg_image": {
+    "type": "file",
+    "path": "mipmap/b0.jpg",
+    "content": "VGhpcyBpcyBhIHRlc3Q="
+  },
+  "linear_vector_gradient": {
+    "type": "xml",
+    "drawable": {
+      "tag": "gradient",
+      "attrib": {
+        "type": "0",
+        "startColor": "@white",
+        "centerColor": "#FF66AA99",
+        "endColor": "@black",
+        "startX": "0",
+        "startY": "10",
+        "endX": "100",
+        "endY": "111",
+        "tileMode": "0",
+        "angle": "0.000000"
+      }
+    },
+    "svg": {
+      "tag": "linearGradient",
+      "attrib": {
+        "x1": "0",
+        "y1": "10",
+        "x2": "100",
+        "y2": "111",
+        "spreadMethod": "pad",
+        "gradientUnits": "userSpaceOnUse"
+      },
+      "child": [
+        {
+          "tag": "stop",
+          "attrib": { "offset": "0.0", "stop-color": "#FFFFFFFF" }
+        },
+        {
+          "tag": "stop",
+          "attrib": { "offset": "0.5", "stop-color": "#66AA99FF" }
+        },
+        {
+          "tag": "stop",
+          "attrib": { "offset": "1.0", "stop-color": "#000000FF" }
+        }
+      ]
+    }
+  },
+  "radial_vector_gradient": {
+    "type": "xml",
+    "drawable": {
+      "tag": "gradient",
+      "attrib": {
+        "type": "1",
+        "centerX": "20.000000",
+        "centerY": "50.000000",
+        "gradientRadius": "80.000000",
+        "tileMode": "1",
+        "angle": "0.000000"
+      },
+      "child": [
+        {
+          "tag": "item",
+          "attrib": { "offset": "0.1", "color": "@white" }
+        },
+        {
+          "tag": "item",
+          "attrib": { "offset": "0.4", "color": "#FF66AA99" }
+        },
+        { "tag": "item", "attrib": { "offset": "0.8", "color": "@black" } }
+      ]
+    },
+    "svg": {
+      "tag": "radialGradient",
+      "attrib": {
+        "cx": "20.000000",
+        "cy": "50.000000",
+        "r": "80.000000",
+        "spreadMethod": "repeat",
+        "gradientUnits": "userSpaceOnUse"
+      },
+      "child": [
+        {
+          "tag": "stop",
+          "attrib": { "offset": "0.1", "stop-color": "#FFFFFFFF" }
+        },
+        {
+          "tag": "stop",
+          "attrib": { "offset": "0.4", "stop-color": "#66AA99FF" }
+        },
+        {
+          "tag": "stop",
+          "attrib": { "offset": "0.8", "stop-color": "#000000FF" }
+        }
+      ]
+    }
+  },
+
+  "linear_shape_gradient": {
+    "type": "xml",
+    "drawable": {
+      "tag": "gradient",
+      "attrib": {
+        "type": "0",
+        "startColor": "@white",
+        "centerColor": "#FF66AA99",
+        "endColor": "@black",
+        "angle": "45.000000"
+      }
+    },
+    "svg": {
+      "tag": "linearGradient",
+      "attrib": {
+        "x1": "0.0",
+        "y1": "1.0",
+        "x2": "1.0",
+        "y2": "0.0"
+      },
+      "child": [
+        {
+          "tag": "stop",
+          "attrib": { "offset": "0.0", "stop-color": "#FFFFFFFF" }
+        },
+        {
+          "tag": "stop",
+          "attrib": { "offset": "0.5", "stop-color": "#66AA99FF" }
+        },
+        {
+          "tag": "stop",
+          "attrib": { "offset": "1.0", "stop-color": "#000000FF" }
+        }
+      ]
+    }
+  },
+  "radial_shape_gradient": {
+    "type": "xml",
+    "drawable": {
+      "tag": "gradient",
+      "attrib": {
+        "type": "1",
+        "centerX": "0.500000",
+        "centerY": "0.800000",
+        "startColor": "@white",
+        "centerColor": "#FF66AA99",
+        "endColor": "@black",
+        "gradientRadius": "108dip",
+        "angle": "0.000000"
+      }
+    },
+    "svg": {
+      "tag": "radialGradient",
+      "attrib": {
+        "cx": "50.000000%",
+        "cy": "80.000000%",
+        "r": "100.000000%"
+      },
+      "child": [
+        {
+          "tag": "stop",
+          "attrib": { "offset": "0.0", "stop-color": "#FFFFFFFF" }
+        },
+        {
+          "tag": "stop",
+          "attrib": { "offset": "0.5", "stop-color": "#66AA99FF" }
+        },
+        {
+          "tag": "stop",
+          "attrib": { "offset": "1.0", "stop-color": "#000000FF" }
+        }
+      ]
+    }
+  },
+  "src_over_tint_vector": {
+    "type": "xml",
+    "drawable": {
+      "tag": "vector",
+      "attrib": {
+        "width": "108.000000dip",
+        "height": "108.000000dip",
+        "viewportWidth": "108.000000",
+        "viewportHeight": "108.000000",
+        "tint": "@white",
+        "tintMode": "3"
+      }
+    },
+    "svg": {
+      "tag": "svg",
+      "attrib": {
+        "width": "100.000000%",
+        "height": "100.000000%",
+        "viewBox": "0 0 108.0 108.0",
+        "filter": "url(#FD000000)"
+      }
+    },
+    "defs": {
+      "FD000000": {
+        "tag": "filter",
+        "child": [
+          {
+            "tag": "feColorMatrix",
+            "attrib": {
+              "type": "matrix",
+              "values": "0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 1.0"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "src_in_tint_vector": {
+    "type": "xml",
+    "drawable": {
+      "tag": "vector",
+      "attrib": {
+        "width": "108.000000dip",
+        "height": "108.000000dip",
+        "viewportWidth": "108.000000",
+        "viewportHeight": "108.000000",
+        "tint": "@white"
+      }
+    },
+    "svg": {
+      "tag": "svg",
+      "attrib": {
+        "width": "100.000000%",
+        "height": "100.000000%",
+        "viewBox": "0 0 108.0 108.0",
+        "filter": "url(#FD000000)"
+      }
+    },
+    "defs": {
+      "FD000000": {
+        "tag": "filter",
+        "child": [
+          {
+            "tag": "feColorMatrix",
+            "attrib": {
+              "type": "matrix",
+              "values": "0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 1.0 0.0"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "png_bitmap": {
+    "type": "xml",
+    "drawable": {
+      "tag": "bitmap",
+      "attrib": {
+        "src": "@png_image"
+      }
+    },
+    "svg": {
+      "tag": "image",
+      "attrib": {
+        "width": "100.000000%",
+        "height": "100.000000%",
+        "href": "data:image/png;base64,VGhpcyBpcyBhIHRlc3Q="
+      }
+    }
+  },
+  "jpg_bitmap": {
+    "type": "xml",
+    "drawable": {
+      "tag": "bitmap",
+      "attrib": {
+        "src": "@jpg_image"
+      }
+    },
+    "svg": {
+      "tag": "image",
+      "attrib": {
+        "width": "100.000000%",
+        "height": "100.000000%",
+        "href": "data:image/jpeg;base64,VGhpcyBpcyBhIHRlc3Q="
+      }
+    }
+  },
+  "group_node": {
+    "type": "xml",
+    "drawable": {
+      "tag": "group",
+      "attrib": {
+        "translateX": "100"
+      }
+    },
+    "svg": {
+      "tag": "g",
+      "attrib": {
+        "transform": "translate(100 0)"
+      }
+    }
+  },
+  "simple_path_node": {
+    "type": "xml",
+    "drawable": {
+      "tag": "path",
+      "attrib": {
+        "pathData": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z"
+      }
+    },
+    "svg": {
+      "tag": "path",
+      "attrib": {
+        "d": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z",
+        "fill": "#00000000",
+        "stroke": "#00000000"
+      }
+    }
+  },
+  "gradient_path_node": {
+    "type": "xml",
+    "drawable": {
+      "tag": "path",
+      "attrib": {
+        "fillColor": "@radial_vector_gradient",
+        "pathData": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z"
+      }
+    },
+    "svg": {
+      "tag": "path",
+      "attrib": {
+        "d": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z",
+        "fill": "url(#@radial_vector_gradient)",
+        "stroke": "#00000000"
+      }
+    },
+    "defs": {
+      "@radial_vector_gradient": {
+        "reference": "radial_vector_gradient"
+      }
+    }
+  },
+  "complex_path_node": {
+    "type": "xml",
+    "drawable": {
+      "tag": "path",
+      "attrib": {
+        "pathData": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z",
+        "fillColor": "@radial_vector_gradient",
+        "strokeColor": "@black",
+        "strokeWidth": "0.275000",
+        "strokeAlpha": "0.770000",
+        "fillAlpha": "1.000000",
+        "strokeLineCap": "1",
+        "strokeLineJoin": "0",
+        "strokeMiterLimit": "4.000000",
+        "fillType": "1"
+      }
+    },
+    "svg": {
+      "tag": "path",
+      "attrib": {
+        "d": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z",
+        "fill": "url(#@radial_vector_gradient)",
+        "stroke": "#000000FF",
+        "stroke-width": "0.275000",
+        "stroke-opacity": "0.770000",
+        "fill-opacity": "1.000000",
+        "stroke-linecap": "round",
+        "stroke-linejoin": "miter",
+        "stroke-miterlimit": "4.000000",
+        "fill-rule": "evenodd"
+      }
+    },
+    "defs": {
+      "@radial_vector_gradient": {
+        "reference": "radial_vector_gradient"
+      }
+    }
+  },
+  "clip_path_node": {
+    "type": "xml",
+    "drawable": {
+      "tag": "clip-path",
+      "attrib": {
+        "pathData": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z"
+      }
+    },
+    "svg": {
+      "tag": "clipPath",
+      "child": [
+        {
+          "tag": "path",
+          "attrib": {
+            "d": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z"
+          }
+        }
+      ]
+    }
+  },
+  "normal_vector": {
+    "type": "xml",
+    "drawable": {
+      "tag": "vector",
+      "attrib": {
+        "height": "108.000000dip",
+        "width": "108.000000dip",
+        "viewportWidth": "512.000000",
+        "viewportHeight": "512.000000",
+        "tint": "@white",
+        "alpha": "0.950000"
+      },
+      "child": [
+        {
+          "tag": "path",
+          "attrib": {
+            "pathData": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z",
+            "fillColor": "@radial_vector_gradient"
+          }
+        },
+        {
+          "tag": "group",
+          "attrib": {
+            "translateX": "100"
+          },
+          "child": [
+            {
+              "tag": "path",
+              "attrib": {
+                "pathData": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z",
+                "fillColor": "@radial_vector_gradient"
+              }
+            },
+            {
+              "tag": "path",
+              "attrib": {
+                "pathData": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z",
+                "fillColor": "@radial_vector_gradient"
+              }
+            },
+            {
+              "tag": "clip-path",
+              "attrib": {
+                "pathData": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "svg": {
+      "tag": "svg",
+      "attrib": {
+        "height": "100.000000%",
+        "width": "100.000000%",
+        "viewBox": "0 0 512.0 512.0",
+        "opacity": "0.950000",
+        "filter": "url(#FD000001)"
+      },
+      "child": [
+        {
+          "tag": "path",
+          "attrib": {
+            "d": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z",
+            "fill": "url(#@radial_vector_gradient)",
+            "stroke": "#00000000"
+          }
+        },
+        {
+          "tag": "g",
+          "attrib": {
+            "transform": "translate(100 0)",
+            "clip-path": "url(#FD000000)"
+          },
+          "child": [
+            {
+              "tag": "path",
+              "attrib": {
+                "d": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z",
+                "fill": "url(#@radial_vector_gradient)",
+                "stroke": "#00000000"
+              }
+            },
+            {
+              "tag": "path",
+              "attrib": {
+                "d": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z",
+                "fill": "url(#@radial_vector_gradient)",
+                "stroke": "#00000000"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "defs": {
+      "FD000000": {
+        "tag": "clipPath",
+        "child": [
+          {
+            "tag": "path",
+            "attrib": {
+              "d": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z"
+            }
+          }
+        ]
+      },
+      "FD000001": {
+        "tag": "filter",
+        "child": [
+          {
+            "tag": "feColorMatrix",
+            "attrib": {
+              "type": "matrix",
+              "values": "0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 1.0 0.0"
+            }
+          }
+        ]
+      },
+      "@radial_vector_gradient": { "reference": "radial_vector_gradient" }
+    }
+  },
+  "small_vector": {
+    "type": "xml",
+    "drawable": {
+      "tag": "vector",
+      "attrib": {
+        "height": "24.000000dip",
+        "width": "24.000000dip",
+        "viewportWidth": "512.000000",
+        "viewportHeight": "512.000000"
+      },
+      "child": [
+        {
+          "tag": "path",
+          "attrib": {
+            "pathData": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z",
+            "fillColor": "@radial_vector_gradient"
+          }
+        }
+      ]
+    },
+    "svg": {
+      "tag": "svg",
+      "attrib": {
+        "height": "22.222222%",
+        "width": "22.222222%",
+        "viewBox": "0 0 512.0 512.0"
+      },
+      "child": [
+        {
+          "tag": "path",
+          "attrib": {
+            "d": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z",
+            "fill": "url(#@radial_vector_gradient)",
+            "stroke": "#00000000"
+          }
+        }
+      ]
+    },
+    "defs": {
+      "@radial_vector_gradient": { "reference": "radial_vector_gradient" }
+    }
+  },
+  "color_resources": {
+    "type": "xml",
+    "drawable": {
+      "tag": "resources",
+      "child": [
+        {
+          "tag": "color",
+          "text": "#00000000"
+        }
+      ]
+    },
+    "svg": {
+      "tag": "rect",
+      "attrib": {
+        "height": "100.000000%",
+        "width": "100.000000%",
+        "fill": "#00000000"
+      }
+    }
+  },
+  "rectangle_shape": {
+    "type": "xml",
+    "drawable": {
+      "tag": "shape",
+      "attrib": {
+        "shape": "0"
+      },
+      "child": [
+        {
+          "tag": "corners",
+          "attrib": {
+            "radius": "5.000000dip"
+          }
+        },
+        {
+          "tag": "gradient",
+          "attrib": {
+            "type": "0",
+            "startColor": "@white",
+            "endColor": "@black",
+            "angle": "45.000000"
+          }
+        },
+        {
+          "tag": "solid",
+          "attrib": {
+            "color": "#FF66AA99"
+          }
+        },
+        {
+          "tag": "size",
+          "attrib": {
+            "height": "24.000000dip",
+            "width": "48.000000dip"
+          }
+        }
+      ]
+    },
+    "svg": {
+      "tag": "rect",
+      "attrib": {
+        "height": "22.222222%",
+        "width": "44.444444%",
+        "fill": "#66AA99FF",
+        "rx": "4.629630%"
+      }
+    },
+    "defs": {
+      "FD000000": {
+        "tag": "linearGradient",
+        "attrib": {
+          "x1": "0.0",
+          "y1": "1.0",
+          "x2": "1.0",
+          "y2": "0.0"
+        },
+        "child": [
+          {
+            "tag": "stop",
+            "attrib": { "offset": "0.0", "stop-color": "#FFFFFFFF" }
+          },
+          {
+            "tag": "stop",
+            "attrib": { "offset": "1.0", "stop-color": "#000000FF" }
+          }
+        ]
+      }
+    }
+  },
+  "oval_shape": {
+    "type": "xml",
+    "drawable": {
+      "tag": "shape",
+      "attrib": {
+        "shape": "1"
+      },
+      "child": [
+        {
+          "tag": "solid",
+          "attrib": {
+            "color": "#FF66AA99"
+          }
+        },
+        {
+          "tag": "size",
+          "attrib": {
+            "height": "24.000000dip",
+            "width": "48.000000dip"
+          }
+        }
+      ]
+    },
+    "svg": {
+      "tag": "ellipse",
+      "attrib": {
+        "rx": "22.222222%",
+        "ry": "11.111111%",
+        "cx": "22.222222%",
+        "cy": "11.111111%",
+        "fill": "#66AA99FF"
+      }
+    }
+  },
+  "line_shape": {
+    "type": "xml",
+    "drawable": {
+      "tag": "shape",
+      "attrib": {
+        "shape": "2"
+      },
+      "child": [
+        {
+          "tag": "stroke",
+          "attrib": {
+            "width": "2.000000dip",
+            "color": "#FF66AA99"
+          }
+        },
+        {
+          "tag": "size",
+          "attrib": {
+            "height": "2.000000dip"
+          }
+        }
+      ]
+    },
+    "svg": {
+      "tag": "line",
+      "attrib": {
+        "stroke": "#66AA99FF",
+        "stroke-width": "1.851852%",
+        "x1": "-100.000000%",
+        "x2": "200.000000%"
+      }
+    }
+  },
+  "same_width_inset": {
+    "type": "xml",
+    "drawable": {
+      "tag": "inset",
+      "attrib": {
+        "drawable": "@white",
+        "inset": "10.000000dp"
+      }
+    },
+    "svg": {
+      "tag": "svg",
+      "attrib": {
+        "viewBox": "0 0 108.0 108.0"
+      },
+      "child": [
+        {
+          "tag": "svg",
+          "attrib": {
+            "viewBox": "0 0 108.0 108.0",
+            "x": "9.259259%",
+            "y": "9.259259%",
+            "width": "81.481481%",
+            "height": "81.481481%"
+          },
+          "child": [
+            {
+              "tag": "rect",
+              "attrib": {
+                "fill": "#FFFFFFFF",
+                "width": "100%",
+                "height": "100%",
+                "id": "@white"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "different_width_inset": {
+    "type": "xml",
+    "drawable": {
+      "tag": "inset",
+      "attrib": {
+        "drawable": "@white",
+        "insetLeft": "10.000000dp",
+        "insetRight": "5.000000dp",
+        "insetTop": "10.000000dp",
+        "insetBottom": "5.000000dp"
+      }
+    },
+    "svg": {
+      "tag": "svg",
+      "attrib": {
+        "viewBox": "0 0 108.0 108.0"
+      },
+      "child": [
+        {
+          "tag": "svg",
+          "attrib": {
+            "viewBox": "0 0 108.0 108.0",
+            "x": "9.259259%",
+            "y": "9.259259%",
+            "width": "86.111111%",
+            "height": "86.111111%"
+          },
+          "child": [
+            {
+              "tag": "rect",
+              "attrib": {
+                "fill": "#FFFFFFFF",
+                "width": "100%",
+                "height": "100%",
+                "id": "@white"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "selector": {
+    "type": "xml",
+    "drawable": {
+      "tag": "selector",
+      "child": [
+        {
+          "tag": "item",
+          "child": [
+            {
+              "tag": "shape",
+              "child": [
+                {
+                  "tag": "solid",
+                  "attrib": {
+                    "color": "#FF66AA99"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "svg": {
+      "tag": "rect",
+      "attrib": {
+        "fill": "#66AA99FF",
+        "width": "100.000000%",
+        "height": "100.000000%"
+      }
+    }
+  },
+  "layer_list": {
+    "type": "xml",
+    "drawable": {
+      "tag": "layer-list",
+      "child": [
+        {
+          "tag": "item",
+          "child": [
+            {
+              "tag": "color",
+              "attrib": {
+                "color": "#FF67AA99"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "item",
+          "child": [
+            {
+              "tag": "bitmap",
+              "attrib": {
+                "src": "@png_image"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "item",
+          "attrib": {
+            "drawable": "@linear_vector_gradient",
+            "left": "6.000000dp",
+            "top": "6.000000dp",
+            "right": "6.000000dp",
+            "bottom": "6.000000dp"
+          }
+        },
+        {
+          "tag": "item",
+          "attrib": {
+            "drawable": "@rectangle_shape",
+            "gravity": "0x00000012"
+          }
+        }
+      ]
+    },
+    "svg": {
+      "tag": "g",
+      "child": [
+        {
+          "tag": "svg",
+          "attrib": {
+            "x": "0.000000%",
+            "y": "0.000000%",
+            "width": "100.000000%",
+            "height": "100.000000%"
+          },
+          "child": [
+            {
+              "tag": "rect",
+              "attrib": {
+                "fill": "#67AA99FF",
+                "width": "100.000000%",
+                "height": "100.000000%"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "svg",
+          "attrib": {
+            "x": "0.000000%",
+            "y": "0.000000%",
+            "width": "100.000000%",
+            "height": "100.000000%"
+          },
+          "child": [
+            {
+              "tag": "image",
+              "attrib": {
+                "width": "100.000000%",
+                "height": "100.000000%",
+                "href": "data:image/png;base64,VGhpcyBpcyBhIHRlc3Q="
+              }
+            }
+          ]
+        },
+        {
+          "tag": "svg",
+          "attrib": {
+            "x": "5.555556%",
+            "y": "5.555556%",
+            "width": "100.000000%",
+            "height": "100.000000%"
+          },
+          "child": [
+            {
+              "tag": "linearGradient",
+              "attrib": {
+                "x1": "0",
+                "y1": "10",
+                "x2": "100",
+                "y2": "111",
+                "spreadMethod": "pad",
+                "gradientUnits": "userSpaceOnUse",
+                "id": "@linear_vector_gradient"
+              },
+              "child": [
+                {
+                  "tag": "stop",
+                  "attrib": { "offset": "0.0", "stop-color": "#FFFFFFFF" }
+                },
+                {
+                  "tag": "stop",
+                  "attrib": { "offset": "0.5", "stop-color": "#66AA99FF" }
+                },
+                {
+                  "tag": "stop",
+                  "attrib": { "offset": "1.0", "stop-color": "#000000FF" }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "svg",
+          "attrib": {
+            "width": "100.000000%",
+            "height": "100.000000%"
+          },
+          "child": [
+            {
+              "tag": "rect",
+              "attrib": {
+                "height": "22.222222%",
+                "width": "44.444444%",
+                "fill": "#66AA99FF",
+                "rx": "4.629630%",
+                "id": "@rectangle_shape"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "defs": {
+      "FD000000": {
+        "tag": "linearGradient",
+        "attrib": {
+          "x1": "0.0",
+          "y1": "1.0",
+          "x2": "1.0",
+          "y2": "0.0"
+        },
+        "child": [
+          {
+            "tag": "stop",
+            "attrib": { "offset": "0.0", "stop-color": "#FFFFFFFF" }
+          },
+          {
+            "tag": "stop",
+            "attrib": { "offset": "1.0", "stop-color": "#000000FF" }
+          }
+        ]
+      },
+      "@radial_vector_gradient": {
+        "reference": "radial_vector_gradient"
+      }
+    }
+  },
+  "adaptive_icon": {
+    "type": "xml",
+    "drawable": {
+      "tag": "adaptive-icon",
+      "child": [
+        {
+          "tag": "background",
+          "attrib": {
+            "drawable": "@white"
+          }
+        },
+        {
+          "tag": "foreground",
+          "attrib": {
+            "drawable": "@small_vector"
+          }
+        }
+      ]
+    },
+    "svg": {
+      "tag": "svg",
+      "attrib": {
+        "viewBox": "0 0 108.0 108.0"
+      },
+      "child": [
+        {
+          "tag": "rect",
+          "attrib": {
+            "fill": "#FFFFFFFF",
+            "width": "100.000000%",
+            "height": "100.000000%",
+            "id": "@white",
+            "preserveAspectRatio": "none"
+          }
+        },
+        {
+          "tag": "svg",
+          "attrib": {
+            "height": "100.000000%",
+            "width": "100.000000%",
+            "viewBox": "0 0 512.0 512.0",
+            "id": "@small_vector",
+            "preserveAspectRatio": "none"
+          },
+          "child": [
+            {
+              "tag": "path",
+              "attrib": {
+                "d": "M36.759,35.583a3.402,3.11 0,1 0,6.804 0a3.402,3.11 0,1 0,-6.804 0z",
+                "fill": "url(#@radial_vector_gradient)",
+                "stroke": "#00000000"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "defs": {
+      "@radial_vector_gradient": { "reference": "radial_vector_gradient" }
+    }
+  }
+}
