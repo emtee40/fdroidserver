@@ -4003,13 +4003,20 @@ apk_badchars = re.compile('''[/ :;'"]''')
 
 
 def compare_apks(apk1, apk2, tmp_dir, log_dir=None):
-    """Compare two apks.
+    """Compare two APKs and report the differences.
+
+    This specifically excludes comparing the APK signatures when run
+    with Diffoscope because the output is confusing when comparing
+    unsigned APKs with signed APKs, as is the normal use case (e.g. a
+    verification server).
 
     Returns
     -------
+
     None if the APK content is the same (apart from the signing key),
     otherwise a string describing what's different, or what went wrong when
     trying to do the comparison.
+
     """
     if not log_dir:
         log_dir = tmp_dir
@@ -4022,6 +4029,7 @@ def compare_apks(apk1, apk2, tmp_dir, log_dir=None):
         htmlfile = logfilename + '.diffoscope.html'
         textfile = logfilename + '.diffoscope.txt'
         if subprocess.call([config['diffoscope'],
+                            '--exclude-command', '.*apksigner verify.*',
                             '--max-report-size', '12345678', '--max-diff-block-lines', '128',
                             '--html', htmlfile, '--text', textfile,
                             absapk1, absapk2]) != 0:
