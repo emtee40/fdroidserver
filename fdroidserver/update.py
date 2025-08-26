@@ -2104,8 +2104,11 @@ def process_apks(apkcache, repodir, knownapks, use_date_from_apk=False, apps=Non
         else:
             os.makedirs(icon_dir)
 
+    def natural_sort(s, _nsre=re.compile(r'(\d+)')):
+        return [int(text) if text.isdigit() else text.lower() for text in _nsre.split(s)]
+
     apks = []
-    for apkfile in sorted(glob.glob(os.path.join(repodir, '*.apk'))):
+    for apkfile in sorted(glob.glob(os.path.join(repodir, '*.apk')), key=natural_sort):
         apkfilename = apkfile[len(repodir) + 1:]
         ada = disabled_algorithms_allowed()
         (skip, apk, cachethis) = process_apk(apkcache, apkfilename, repodir, knownapks,
