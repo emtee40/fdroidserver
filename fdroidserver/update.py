@@ -1965,7 +1965,7 @@ def process_apk(apkcache, apkfilename, repodir, knownapks, use_date_from_apk=Fal
                             .format(apkfilename=apkfilename))
             return True, None, False
         except NoVersionCodeException:
-            logging.warning(_("Skipping '{apkfilename}' without version!")
+            logging.warning(_("Skipping '{apkfilename}' without versionCode!")
                             .format(apkfilename=apkfilename))
             return True, None, False
 
