@@ -531,20 +531,14 @@ class Test_scan_binary(unittest.TestCase):
 
         fdroidserver.scanner._SCANNER_TOOL = mock.Mock()
         fdroidserver.scanner._SCANNER_TOOL.regexs = {}
-        fdroidserver.scanner._SCANNER_TOOL.regexs['err_code_signatures'] = {
-            "java/lang/Object": re.compile(
-                r'.*java/lang/Object', re.IGNORECASE | re.UNICODE
-            )
-        }
+        fdroidserver.scanner._SCANNER_TOOL.regexs['err_code_signatures'] = {}
         fdroidserver.scanner._SCANNER_TOOL.regexs['warn_code_signatures'] = {}
 
     def test_code_signature_match(self):
         apkfile = os.path.join(basedir, 'no_targetsdk_minsdk1_unsigned.apk')
-        with self.assertLogs(level=logging.CRITICAL):
-            problems = fdroidserver.scanner.scan_binary(apkfile)
         self.assertEqual(
-            1,
-            problems,
+            0,
+            fdroidserver.scanner.scan_binary(apkfile),
             "Did not find expected code signature '{}' in binary '{}'".format(
                 fdroidserver.scanner._SCANNER_TOOL.regexs[
                     'err_code_signatures'

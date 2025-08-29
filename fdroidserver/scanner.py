@@ -31,7 +31,6 @@ from dataclasses import dataclass, field, fields
 from datetime import datetime, timedelta, timezone
 from enum import IntEnum
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Union
 
 try:
@@ -305,7 +304,7 @@ def get_embedded_classes(apkfile, depth=0):
     classes = set()
 
     try:
-        with TemporaryDirectory() as tmp_dir, zipfile.ZipFile(apkfile, 'r') as apk_zip:
+        with zipfile.ZipFile(apkfile, 'r') as apk_zip:
             for info in apk_zip.infolist():
                 # apk files can contain apk files, again
                 with apk_zip.open(info) as apk_fp:
@@ -319,18 +318,13 @@ def get_embedded_classes(apkfile, depth=0):
                         continue
 
                 with apk_zip.open(info.filename) as fp:
-                    file_magic = fp.read(3)
-                if file_magic == b'dex':
-                    if not class_regex.search(info.filename):
-                        classes.add('DEX file with fake name: %s' % info.filename)
-                    apk_zip.extract(info, tmp_dir)
-                    run = common.SdkToolsPopen(
-                        ["dexdump", '{}/{}'.format(tmp_dir, info.filename)],
-                        output=False,
-                    )
-                    classes = classes.union(
-                        set(re.findall(r'[A-Z]+((?:\w+\/)+\w+)', run.output))
-                    )
+                    if fp.read(3) == b'dex':
+                        if not class_regex.search(info.filename):
+                            classes.add('DEX file with fake name: %s' % info.filename)
+                        d = common.get_androguard_DEX(b'dex' + fp.read())
+                        classes = classes.union(
+                            (str(n)[1:-1] for n in d.get_classes_names())
+                        )
     except zipfile.BadZipFile as ex:
         return {_('Problem with ZIP file: %s, error %s') % (apkfile, ex)}
 
@@ -665,10 +659,11 @@ def _get_tool():
 
 def scan_binary(apkfile):
     """Scan output of dexdump for known non-free classes."""
-    logging.info(_('Scanning APK with dexdump for known non-free classes.'))
-    result = get_embedded_classes(apkfile)
     problems, warnings = 0, 0
-    for classname in result:
+
+    logging.info(_('Scanning APK for known non-free classes.'))
+    classnames = get_embedded_classes(str(apkfile))
+    for classname in classnames:
         for suspect, regexp in _get_tool().regexs['warn_code_signatures'].items():
             if regexp.match(classname):
                 logging.debug("Warning: found class '%s'" % classname)

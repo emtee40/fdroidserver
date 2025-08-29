@@ -2869,6 +2869,17 @@ def get_androguard_APK(apkfile, skip_analysis=False):
     return APK(apkfile, skip_analysis=skip_analysis)
 
 
+def get_androguard_DEX(dexbuf):
+    try:
+        # these were moved in androguard 4.0
+        from androguard.core.dex import DEX
+    except ImportError:
+        from androguard.core.bytecodes.dvm import DalvikVMFormat as DEX
+    _androguard_logging_level()
+
+    return DEX(dexbuf)
+
+
 def ensure_final_value(packageName, arsc, value):
     """Ensure incoming value is always the value, not the resid.
 
